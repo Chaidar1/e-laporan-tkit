@@ -75,7 +75,7 @@ export function MessagesPage({ user, students, messages, selectedStudentId, onSe
         </button>
       </div>
 
-      {user.role === 'teacher' && students.length > 1 && (
+      {(user.role === 'teacher' || user.role === 'principal') && students.length > 1 && (
         <select
           aria-label="Pilih anak"
           value={activeStudent?.id || ''}
@@ -102,11 +102,13 @@ export function MessagesPage({ user, students, messages, selectedStudentId, onSe
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
         {thread.length === 0 && (
           <div className="card-surface" style={{ padding: 16, textAlign: 'center', color: 'var(--text-muted)' }}>
-            Belum ada pesan. Mulai sapa {user.role === 'teacher' ? activeStudent?.parentName : 'Bu Rina'} di bawah ini.
+            Belum ada pesan. Mulai sapa {user.role === 'teacher' || user.role === 'principal' ? activeStudent?.parentName : 'Bu Rina'} di bawah ini.
           </div>
         )}
         {thread.map((m) => {
-          const isMine = m.senderRole === user.role;
+          const isMine =
+            m.senderRole === user.role ||
+            (user.role === 'principal' && m.senderRole === 'teacher');
           return (
             <div
               key={m.id}

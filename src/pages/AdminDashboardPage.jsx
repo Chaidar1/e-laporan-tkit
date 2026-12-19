@@ -52,13 +52,14 @@ export function AdminDashboardPage({
       });
     }
     for (const t of teachers) {
+      const isPrincipal = t.role === 'principal';
       list.push({
         id: t.id,
-        accountType: 'teacher',
-        roleLabel: 'Guru',
+        accountType: isPrincipal ? 'principal' : 'teacher',
+        roleLabel: isPrincipal ? 'Kepala Sekolah' : 'Guru',
         name: t.name,
         fullName: t.fullName || t.name,
-        classGroup: t.classGroup,
+        classGroup: isPrincipal ? '-' : t.classGroup,
         phone: t.phone,
         isActive: t.isActive !== false,
       });
@@ -114,6 +115,8 @@ export function AdminDashboardPage({
   const stats = useMemo(() => {
     const activeAccounts = allAccounts.filter((a) => a.isActive).length;
     const inactiveAccounts = allAccounts.length - activeAccounts;
+    const onlyTeachers = teachers.filter((t) => t.role !== 'principal');
+    const principals = teachers.filter((t) => t.role === 'principal');
     let completeToday = 0;
     let partialToday = 0;
     for (const s of students) {
@@ -124,7 +127,8 @@ export function AdminDashboardPage({
     }
     return {
       totalStudents: students.length,
-      totalTeachers: teachers.length,
+      totalTeachers: onlyTeachers.length,
+      totalPrincipals: principals.length,
       totalAdmins: admins.length,
       activeAccounts,
       inactiveAccounts,
@@ -212,10 +216,10 @@ export function AdminDashboardPage({
         if (d.accountType === 'admin') {
           patch.name = d.name;
           patch.fullName = d.fullName;
-        } else if (d.accountType === 'teacher') {
+        } else if (d.accountType === 'teacher' || d.accountType === 'principal') {
           patch.name = d.name;
           patch.fullName = d.fullName;
-          patch.classGroup = d.classGroup;
+          patch.classGroup = d.accountType === 'principal' ? '' : d.classGroup;
         } else {
           patch.name = d.name;
           patch.parentName = d.parentName;
@@ -480,7 +484,8 @@ export function AdminDashboardPage({
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {[
               { id: 'all', label: `Semua (${allAccounts.length})` },
-              { id: 'teacher', label: `Guru (${teachers.length})` },
+              { id: 'teacher', label: `Guru (${stats.totalTeachers})` },
+              { id: 'principal', label: `Kepala Sekolah (${stats.totalPrincipals})` },
               { id: 'parent', label: `Wali (${students.length})` },
               { id: 'admin', label: `Admin (${admins.length})` },
             ].map((p) => (
@@ -752,12 +757,21 @@ export function AdminDashboardPage({
                 <label style={{ fontSize: '0.875rem', fontWeight: 800 }}>Peran Akun</label>
                 <select
                   value={accountModal.data.accountType}
-                  onChange={(e) =>
-                    setAccountModal((m) => ({ ...m, data: { ...m.data, accountType: e.target.value } }))
-                  }
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setAccountModal((m) => ({
+                      ...m,
+                      data: {
+                        ...m.data,
+                        accountType: nextType,
+                        classGroup: nextType === 'principal' ? '' : m.data.classGroup || 'TK B',
+                      },
+                    }));
+                  }}
                   style={{ height: 46, borderRadius: 12, border: '2px solid var(--border-input)', padding: '0 12px', fontWeight: 700 }}
                 >
                   <option value="teacher">Guru</option>
+                  <option value="principal">Kepala Sekolah</option>
                   <option value="parent">Wali Murid (+ Siswa)</option>
                   <option value="admin">Admin Sekolah</option>
                 </select>
@@ -816,19 +830,37 @@ export function AdminDashboardPage({
             {accountModal.data.accountType !== 'admin' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <label style={{ fontSize: '0.875rem', fontWeight: 800 }}>Kelompok / Kelas</label>
-                <select
-                  value={accountModal.data.classGroup}
-                  onChange={(e) =>
-                    setAccountModal((m) => ({ ...m, data: { ...m.data, classGroup: e.target.value } }))
-                  }
-                  style={{ height: 46, borderRadius: 12, border: '2px solid var(--border-input)', padding: '0 12px', fontWeight: 700 }}
-                >
-                  {CLASS_OPTIONS.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                {accountModal.data.accountType === 'principal' ? (
+                  <input
+                    disabled
+                    readOnly
+                    value=""
+                    placeholder="Kosong (otomatis untuk Kepala Sekolah)"
+                    style={{
+                      height: 46,
+                      borderRadius: 12,
+                      border: '2px solid var(--border-card)',
+                      padding: '0 12px',
+                      background: 'var(--bg-subtle)',
+                      color: 'var(--text-muted)',
+                      cursor: 'not-allowed',
+                    }}
+                  />
+                ) : (
+                  <select
+                    value={accountModal.data.classGroup}
+                    onChange={(e) =>
+                      setAccountModal((m) => ({ ...m, data: { ...m.data, classGroup: e.target.value } }))
+                    }
+                    style={{ height: 46, borderRadius: 12, border: '2px solid var(--border-input)', padding: '0 12px', fontWeight: 700 }}
+                  >
+                    {CLASS_OPTIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             )}
 

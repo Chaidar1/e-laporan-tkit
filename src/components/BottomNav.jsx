@@ -13,7 +13,7 @@ export function BottomNav({ role, activeTab, onChangeTab, unreadCount = 0 }) {
           { id: 'students', label: 'Siswa', icon: 'people' },
           { id: 'settings', label: t.nav.settings, icon: 'settings' },
         ]
-      : role === 'teacher'
+      : role === 'teacher' || role === 'principal'
       ? [
           { id: 'home', label: t.nav.home, icon: 'home' },
           { id: 'messages', label: t.nav.messages, icon: 'message', badge: unreadCount },

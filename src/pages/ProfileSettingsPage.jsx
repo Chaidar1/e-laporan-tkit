@@ -33,6 +33,8 @@ export function ProfileSettingsPage({
         <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
           {user.role === 'admin'
             ? 'Pengaturan Admin'
+            : user.role === 'principal'
+            ? 'Pengaturan Kepala Sekolah'
             : user.role === 'teacher'
             ? 'Pengaturan Guru'
             : 'Profil & Aksesibilitas'}
@@ -58,6 +60,8 @@ export function ProfileSettingsPage({
           <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-muted)' }}>
             {user.role === 'admin'
               ? 'Administrator Sekolah'
+              : user.role === 'principal'
+              ? 'Kepala Sekolah'
               : user.role === 'teacher'
               ? `Wali Kelas ${user.classGroup}`
               : `Wali dari ${student?.name}`}

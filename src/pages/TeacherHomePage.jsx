@@ -30,9 +30,11 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
 
   const shortDate = formatShortDateId(dateKey);
 
+  const roleSubtitle = user.role === 'principal' ? 'Kepala Sekolah' : `Guru ${user.classGroup}`;
+
   const readTeacherSummary = () => {
     speak(
-      `Selamat bertugas ${user.name}, Guru ${user.classGroup}. Laporan hari ini ${shortDate}: ${completeCount} dari ${totalCount} anak sudah lengkap. Sisa ${incompleteCount} anak belum lengkap, dan ${attentionCount} anak perlu perhatian.`
+      `Selamat bertugas ${user.name}, ${roleSubtitle}. Laporan hari ini ${shortDate}: ${completeCount} dari ${totalCount} anak sudah lengkap. Sisa ${incompleteCount} anak belum lengkap, dan ${attentionCount} anak perlu perhatian.`
     );
   };
 
@@ -41,7 +43,7 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
         <div>
           <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-            Guru {user.classGroup}
+            {roleSubtitle}
           </div>
           <h1 style={{ margin: 0, fontSize: '1.5rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
             {user.name}

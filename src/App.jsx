@@ -221,13 +221,15 @@ export function App() {
       return;
     }
     const user = session.user;
-    if (user.role === 'teacher' && inputStudentId) {
+    if ((user.role === 'teacher' || user.role === 'principal') && inputStudentId) {
       speak('Laporan harian anak.');
       return;
     }
     if (activeTab === 'home') {
-      if (user.role === 'teacher') {
-        speak(`Beranda guru. ${boot.teacherName}. ${boot.students.length} anak di kelas.`);
+      if (user.role === 'teacher' || user.role === 'principal') {
+        speak(
+          `${user.role === 'principal' ? 'Beranda kepala sekolah' : 'Beranda guru'}. ${boot.teacherName}. ${boot.students.length} anak.`
+        );
       } else {
         const child = boot.students[0];
         speak(`Beranda wali murid. ${user.name}. ${child ? child.name : ''}.`);
@@ -320,7 +322,7 @@ export function App() {
       }
 
       const teacherNote =
-        session?.user?.role === 'teacher' && typeof item.teacherNote === 'string'
+        (session?.user?.role === 'teacher' || session?.user?.role === 'principal') && typeof item.teacherNote === 'string'
           ? item.teacherNote
           : existing.teacherNote;
 
@@ -542,7 +544,7 @@ export function App() {
     const role = user.role;
     const student = boot.students[0];
 
-    if (role === 'teacher' && inputStudentId) {
+    if ((role === 'teacher' || role === 'principal') && inputStudentId) {
       const targetStudent = boot.students.find((s) => s.id === inputStudentId);
       content = targetStudent ? (
         <TeacherDailyInputPage

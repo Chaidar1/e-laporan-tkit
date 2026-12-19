@@ -84,9 +84,11 @@ CREATE TABLE IF NOT EXISTS report_habits (
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY,
   student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  sender_role TEXT NOT NULL CHECK (sender_role IN ('teacher', 'parent')),
+  sender_role TEXT NOT NULL CHECK (sender_role IN ('teacher', 'parent', 'principal')),
   sender_name TEXT NOT NULL,
-  text TEXT NOT NULL,
+  text TEXT NOT NULL DEFAULT '',
+  audio TEXT NOT NULL DEFAULT '',
+  audio_duration INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -110,6 +112,10 @@ ALTER TABLE teachers ADD CONSTRAINT teachers_role_check CHECK (role IN ('teacher
 ALTER TABLE students ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_role_check;
 ALTER TABLE sessions ADD CONSTRAINT sessions_role_check CHECK (role IN ('teacher', 'parent', 'admin', 'principal'));
+ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_sender_role_check;
+ALTER TABLE messages ADD CONSTRAINT messages_sender_role_check CHECK (sender_role IN ('teacher', 'parent', 'principal'));
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio TEXT NOT NULL DEFAULT '';
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_duration INTEGER NOT NULL DEFAULT 0;
 
 -- Migrasi source (parent vs teacher) pada report_habits
 ALTER TABLE report_habits ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'teacher';

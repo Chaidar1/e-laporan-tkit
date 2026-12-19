@@ -8,6 +8,7 @@ import {
 } from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
+import { useSpeechDictation } from '../hooks/useSpeechDictation';
 
 export function ParentHomePage({
   user,
@@ -30,7 +31,10 @@ export function ParentHomePage({
   const [editPhoto, setEditPhoto] = useState('');
   const [saving, setSaving] = useState(false);
   const [simpleIndex, setSimpleIndex] = useState(0);
-  const [listening, setListening] = useState(false);
+
+  const dictation = useSpeechDictation({
+    onResult: (text) => setEditNote((prev) => (prev ? `${prev} ${text}` : text)),
+  });
 
   const dayReport = (reports[student.id] && reports[student.id][dateKey]) || { habits: {}, teacherNote: '' };
   const habitsData = dayReport.habits || {};
@@ -47,6 +51,7 @@ export function ParentHomePage({
 
   const openParentEditModal = (habit) => {
     const existing = getHabitSourceEntry(habitsData, habit.id, 'parent');
+    dictation.clearError();
     setSelectedHabit(habit);
     setModalMode('edit_parent');
     setEditLevel(existing?.level || 0);
@@ -65,25 +70,6 @@ export function ParentHomePage({
     } else {
       openTeacherDetailModal(habit);
     }
-  };
-
-  const handleVoiceInput = () => {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      speak('Maaf, fitur suara belum didukung di peramban ini. Silakan ketik catatan.');
-      return;
-    }
-    const rec = new SpeechRec();
-    rec.lang = 'id-ID';
-    rec.interimResults = false;
-    rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    rec.onresult = (e) => {
-      const text = e.results?.[0]?.[0]?.transcript || '';
-      if (text) setEditNote((prev) => (prev ? `${prev} ${text}` : text));
-    };
-    rec.start();
   };
 
   const handlePhotoSelect = (e) => {
@@ -653,9 +639,19 @@ export function ParentHomePage({
                 }}
               />
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" onClick={handleVoiceInput} className="btn-pill-outline" style={{ flex: 1 }}>
-                  <AppIcon name="mic" size={18} />
-                  <span>{listening ? 'Mendengarkan...' : t.speakBtn}</span>
+                <button
+                  type="button"
+                  onClick={dictation.toggle}
+                  className="btn-pill-outline"
+                  style={{
+                    flex: 1,
+                    borderColor: dictation.listening ? '#DC2626' : 'var(--primary)',
+                    background: dictation.listening ? '#FEE2E2' : 'var(--bg-card)',
+                    color: dictation.listening ? '#991B1B' : 'var(--primary-link)',
+                  }}
+                >
+                  <AppIcon name={dictation.listening ? 'stop' : 'mic'} size={18} />
+                  <span>{dictation.listening ? 'Stop' : t.speakBtn}</span>
                 </button>
                 <label className="btn-pill-outline" style={{ flex: 1 }}>
                   <AppIcon name="camera" size={18} />
@@ -672,6 +668,22 @@ export function ParentHomePage({
                   <span>{t.praiseBtn}</span>
                 </button>
               </div>
+              {dictation.error && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    background: '#FEE2E2',
+                    border: '1.5px solid #DC2626',
+                    color: '#991B1B',
+                    fontSize: '0.8125rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  {dictation.error}
+                </div>
+              )}
               {editPhoto && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
                   <img

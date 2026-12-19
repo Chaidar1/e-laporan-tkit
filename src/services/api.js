@@ -104,6 +104,7 @@ export const api = {
     request('/api/reports', { method: 'POST', body: JSON.stringify(payload) }, token),
   syncBatch: (token, items) =>
     request('/api/reports/batch', { method: 'POST', body: JSON.stringify({ items }) }, token),
+  getMessages: (token) => request('/api/messages', { method: 'GET' }, token),
   sendMessage: (token, payload) =>
     request('/api/messages', { method: 'POST', body: JSON.stringify(payload) }, token),
   addStudent: (token, payload) =>

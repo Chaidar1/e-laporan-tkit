@@ -62,6 +62,7 @@ const MAX_NOTE_LENGTH = 2000;
 const MAX_TEACHER_NOTE_LENGTH = 4000;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_PHOTO_CHARS = 6_000_000;
+const MAX_AUDIO_CHARS = 3_500_000;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -157,7 +158,9 @@ function toMessage(row) {
     studentId: row.student_id,
     senderRole: row.sender_role,
     senderName: row.sender_name,
-    text: row.text,
+    text: row.text || '',
+    audio: row.audio || '',
+    audioDuration: Number(row.audio_duration || 0),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString(),
   };
 }
@@ -827,11 +830,13 @@ async function handleBootstrap(req, res) {
 
     const teacherRes = await query(
       `SELECT name FROM teachers
-       WHERE school_id = $1 AND class_group = $2
-       ORDER BY created_at ASC LIMIT 1`,
+       WHERE school_id = $1 AND is_active = TRUE
+         AND ((role = 'teacher' AND class_group = $2) OR role = 'principal')
+       ORDER BY CASE WHEN role = 'teacher' AND class_group = $2 THEN 0 ELSE 1 END, created_at ASC
+       LIMIT 1`,
       [student.school_id, student.class_group]
     );
-    const teacherName = teacherRes.rows[0]?.name || 'Guru';
+    const teacherName = teacherRes.rows[0]?.name || 'Guru Kelas';
     const safeStudent = toSafeStudent(student);
     const reports = await buildReports([student.id]);
     const messagesRes = await query(
@@ -949,30 +954,63 @@ async function handleBatchReports(req, res) {
   return sendJson(res, 200, { ok: true, synced: normalized.length, skipped: items.length - normalized.length });
 }
 
+async function handleGetMessages(req, res) {
+  const session = await requireSession(req);
+  if (session.role === 'parent') {
+    const { rows } = await query(
+      'SELECT * FROM messages WHERE student_id = $1 ORDER BY created_at ASC',
+      [session.userId]
+    );
+    return sendJson(res, 200, { ok: true, messages: rows.map(toMessage) });
+  }
+
+  if (session.role === 'teacher' || session.role === 'principal') {
+    const allowed = await getAllowedStudents(session);
+    const studentIds = Array.from(allowed.keys());
+    if (studentIds.length === 0) return sendJson(res, 200, { ok: true, messages: [] });
+    const { rows } = await query(
+      'SELECT * FROM messages WHERE student_id = ANY($1::text[]) ORDER BY created_at ASC',
+      [studentIds]
+    );
+    return sendJson(res, 200, { ok: true, messages: rows.map(toMessage) });
+  }
+
+  return sendJson(res, 200, { ok: true, messages: [] });
+}
+
 async function handleSendMessage(req, res) {
   const session = await requireSession(req);
   const body = await readJsonBody(req);
   const studentId = body.studentId;
-  const text = assertString(body.text, 'Pesan', { max: MAX_MESSAGE_LENGTH, allowEmpty: false }).trim();
-  if (!text) throw new HttpError(400, 'Pesan tidak boleh kosong.');
+  const text = assertString(body.text, 'Pesan', { max: MAX_MESSAGE_LENGTH, allowEmpty: true }).trim();
+  const audio = assertString(body.audio, 'Pesan suara', { max: MAX_AUDIO_CHARS, allowEmpty: true }).trim();
+  const audioDuration = Math.max(0, Math.min(180, Math.round(Number(body.audioDuration) || 0)));
+
+  if (!text && !audio) {
+    throw new HttpError(400, 'Pesan teks atau pesan suara tidak boleh kosong.');
+  }
+  if (audio && !/^data:audio\/[a-zA-Z0-9.+-]+(;[^,]*)?;base64,/.test(audio)) {
+    throw new HttpError(400, 'Format rekaman audio tidak valid.');
+  }
 
   const student = await getAuthorizedStudent(session, studentId);
   let senderName;
   let storedSenderRole = session.role;
   if (session.role === 'teacher' || session.role === 'principal') {
     const teacher = await getTeacher(session.userId);
-    senderName = teacher?.name || 'Guru';
-    storedSenderRole = 'teacher';
+    senderName = teacher?.name || (session.role === 'principal' ? 'Kepala Sekolah' : 'Guru');
+    storedSenderRole = teacher?.role === 'principal' ? 'principal' : 'teacher';
   } else {
     senderName = student.parent_name || 'Wali Murid';
+    storedSenderRole = 'parent';
   }
 
   const id = `msg-${crypto.randomUUID()}`;
   const { rows } = await query(
-    `INSERT INTO messages (id, student_id, sender_role, sender_name, text)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO messages (id, student_id, sender_role, sender_name, text, audio, audio_duration)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING *`,
-    [id, studentId, storedSenderRole, senderName, text]
+    [id, studentId, storedSenderRole, senderName, text, audio, audio ? audioDuration : 0]
   );
 
   return sendJson(res, 200, { ok: true, message: toMessage(rows[0]) });
@@ -1427,6 +1465,10 @@ export async function handleRequest(req, res) {
 
       if (pathname === '/api/reports/batch' && req.method === 'POST') {
         return await handleBatchReports(req, res);
+      }
+
+      if (pathname === '/api/messages' && req.method === 'GET') {
+        return await handleGetMessages(req, res);
       }
 
       if (pathname === '/api/messages' && req.method === 'POST') {

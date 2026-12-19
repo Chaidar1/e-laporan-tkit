@@ -80,6 +80,37 @@ export function App() {
   const [showUDL, setShowUDL] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [toast, setToast] = useState('');
+  const [lastReadMsgAt, setLastReadMsgAt] = useState(0);
+
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (!uid) {
+      setLastReadMsgAt(0);
+      return;
+    }
+    try {
+      const saved = Number(localStorage.getItem(`erapor_msg_read_${uid}`) || 0);
+      setLastReadMsgAt(Number.isFinite(saved) ? saved : 0);
+    } catch {
+      setLastReadMsgAt(0);
+    }
+  }, [session?.user?.id]);
+
+  // Tandai pesan sudah dibaca saat membuka tab Pesan
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (!uid || activeTab !== 'messages') return;
+    const latestTs = boot.messages.reduce((max, m) => {
+      const ts = new Date(m.createdAt).getTime();
+      return Number.isFinite(ts) && ts > max ? ts : max;
+    }, Date.now());
+    setLastReadMsgAt(latestTs);
+    try {
+      localStorage.setItem(`erapor_msg_read_${uid}`, String(latestTs));
+    } catch {
+      // ignore
+    }
+  }, [activeTab, boot.messages, session?.user?.id]);
 
   const toastTimer = useRef(null);
   const showToast = useCallback((message) => {
@@ -110,6 +141,31 @@ export function App() {
     setActiveTab('home');
     setAuthNotice('Sesi Anda telah berakhir. Silakan masuk kembali.');
   }, []);
+
+  const handleRefreshMessages = useCallback(async () => {
+    if (!session?.token || session?.user?.role === 'admin') return;
+    try {
+      const res = await api.getMessages(session.token);
+      if (Array.isArray(res.messages)) {
+        setBoot((prev) => ({ ...prev, messages: res.messages }));
+      }
+    } catch (err) {
+      if (err.status === 401) expireSession();
+    }
+  }, [session?.token, session?.user?.role, expireSession]);
+
+  // Polling ringan setiap 20 detik agar pesan baru masuk otomatis tanpa reload halaman
+  useEffect(() => {
+    if (!online || !session?.token || !boot.school || session?.user?.role === 'admin') {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        handleRefreshMessages();
+      }
+    }, 20_000);
+    return () => clearInterval(timer);
+  }, [online, session?.token, session?.user?.role, boot.school, handleRefreshMessages]);
 
   // Muat data dari server setiap kali sesi/token berubah
   useEffect(() => {
@@ -622,11 +678,13 @@ export function App() {
           page = (
             <MessagesPage
               user={user}
+              teacherName={boot.teacherName}
               students={boot.students}
               messages={boot.messages}
               selectedStudentId={student?.id}
               onSelectStudent={() => {}}
               onSendMessage={handleSendMessage}
+              onRefreshMessages={handleRefreshMessages}
             />
           );
         } else if (activeTab === 'profile') {
@@ -666,11 +724,13 @@ export function App() {
         page = (
           <MessagesPage
             user={user}
+            teacherName={boot.teacherName}
             students={boot.students}
             messages={boot.messages}
             selectedStudentId={messageStudentId || student?.id}
             onSelectStudent={setMessageStudentId}
             onSendMessage={handleSendMessage}
+            onRefreshMessages={handleRefreshMessages}
           />
         );
       } else if (activeTab === 'settings') {
@@ -696,6 +756,15 @@ export function App() {
         );
       }
 
+      const unreadCount =
+        role === 'admin' || activeTab === 'messages'
+          ? 0
+          : boot.messages.filter((m) => {
+              if (m.senderRole === role) return false;
+              const ts = new Date(m.createdAt).getTime();
+              return Number.isFinite(ts) && ts > lastReadMsgAt;
+            }).length;
+
       content = (
         <>
           {!online && (
@@ -716,7 +785,7 @@ export function App() {
             </div>
           )}
           {page}
-          <BottomNav role={role} activeTab={activeTab} onChangeTab={setActiveTab} unreadCount={0} />
+          <BottomNav role={role} activeTab={activeTab} onChangeTab={setActiveTab} unreadCount={unreadCount} />
         </>
       );
     }

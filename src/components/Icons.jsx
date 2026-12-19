@@ -29,6 +29,9 @@ const ICON_PATHS = {
   search: 'M10 10m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0 M15 15l5 5',
   alert: 'M12 9v4 M12 17h.01 M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   bookOpen: 'M3 6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H5a2 2 0 0 1-2-2z M21 6a2 2 0 0 0-2-2h-5a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5a2 2 0 0 0 2-2z',
+  stop: 'M6 6h12v12H6z',
+  waveform: 'M4 10v4 M8 7v10 M12 4v16 M16 7v10 M20 10v4',
+  trash: 'M4 7h16 M10 11v6 M14 11v6 M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12 M9 7V4h6v3',
 };
 
 export function AppIcon({ name, size = 24, color = 'currentColor', strokeWidth = 2 }) {

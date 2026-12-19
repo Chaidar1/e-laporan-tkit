@@ -8,6 +8,7 @@ import {
 } from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
+import { useSpeechDictation } from '../hooks/useSpeechDictation';
 
 export function TeacherDailyInputPage({
   user,
@@ -37,7 +38,6 @@ export function TeacherDailyInputPage({
   const [photo, setPhoto] = useState(currentEntry.photo || '');
   const [generalNote, setGeneralNote] = useState(dayData.teacherNote || '');
   const [showPraise, setShowPraise] = useState(false);
-  const [listening, setListening] = useState(false);
   const [saveState, setSaveState] = useState('saved'); // 'saved' | 'saving'
 
   useEffect(() => {
@@ -72,27 +72,13 @@ export function TeacherDailyInputPage({
     await persistCurrent(lvl, note, photo, generalNote);
   };
 
-  const handleVoice = () => {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      speak('Maaf, fitur suara belum didukung di peramban ini. Silakan ketik catatan.');
-      return;
-    }
-    const rec = new SpeechRec();
-    rec.lang = 'id-ID';
-    rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    rec.onresult = async (e) => {
-      const text = e.results?.[0]?.[0]?.transcript || '';
-      if (text) {
-        const merged = note ? `${note} ${text}` : text;
-        setNote(merged);
-        await persistCurrent(level, merged, photo, generalNote);
-      }
-    };
-    rec.start();
-  };
+  const dictation = useSpeechDictation({
+    onResult: async (text) => {
+      const merged = note ? `${note} ${text}` : text;
+      setNote(merged);
+      await persistCurrent(level, merged, photo, generalNote);
+    },
+  });
 
   const handlePhotoSelect = (e) => {
     const file = e.target.files?.[0];
@@ -390,9 +376,21 @@ export function TeacherDailyInputPage({
           }}
         />
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" onClick={handleVoice} className="btn-pill-outline" style={{ flex: 1, borderRadius: 14, minHeight: 48 }}>
-            <AppIcon name="mic" size={20} color={listening ? '#DC2626' : 'currentColor'} />
-            <span>{listening ? 'Bicara...' : t.speakBtn}</span>
+          <button
+            type="button"
+            onClick={dictation.toggle}
+            className="btn-pill-outline"
+            style={{
+              flex: 1,
+              borderRadius: 14,
+              minHeight: 48,
+              borderColor: dictation.listening ? '#DC2626' : 'var(--primary)',
+              background: dictation.listening ? '#FEE2E2' : 'var(--bg-card)',
+              color: dictation.listening ? '#991B1B' : 'var(--primary-link)',
+            }}
+          >
+            <AppIcon name={dictation.listening ? 'stop' : 'mic'} size={20} />
+            <span>{dictation.listening ? 'Stop' : t.speakBtn}</span>
           </button>
           <label className="btn-pill-outline" style={{ flex: 1, borderRadius: 14, minHeight: 48 }}>
             <AppIcon name="camera" size={20} />
@@ -409,6 +407,23 @@ export function TeacherDailyInputPage({
             <span>{t.praiseBtn}</span>
           </button>
         </div>
+
+        {dictation.error && (
+          <div
+            role="alert"
+            style={{
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: '#FEE2E2',
+              border: '1.5px solid #DC2626',
+              color: '#991B1B',
+              fontSize: '0.8125rem',
+              fontWeight: 700,
+            }}
+          >
+            {dictation.error}
+          </div>
+        )}
 
         {showPraise && (
           <div className="card-surface" style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>

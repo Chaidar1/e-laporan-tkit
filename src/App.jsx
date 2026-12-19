@@ -414,12 +414,19 @@ export function App() {
         }
       }
 
+      const isStaffRole = session?.user?.role === 'teacher' || session?.user?.role === 'principal';
       const teacherNote =
-        (session?.user?.role === 'teacher' || session?.user?.role === 'principal') && typeof item.teacherNote === 'string'
+        isStaffRole && typeof item.teacherNote === 'string'
           ? item.teacherNote
           : existing.teacherNote;
+      const teacherNoteBy =
+        isStaffRole && typeof item.teacherNote === 'string'
+          ? item.teacherNote.trim()
+            ? item.filledBy || prev.teacherName
+            : ''
+          : existing.teacherNoteBy || '';
 
-      studentReports[item.date] = { ...existing, habits, teacherNote, updatedAt: nowIso };
+      studentReports[item.date] = { ...existing, habits, teacherNote, teacherNoteBy, updatedAt: nowIso };
       return { ...prev, reports: { ...prev.reports, [item.studentId]: studentReports } };
     });
   };

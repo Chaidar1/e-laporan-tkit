@@ -417,14 +417,14 @@ async function getAllowedStudents(session) {
 
 async function getDayEntry(client, studentId, dateKey) {
   const dayRes = await client.query(
-    `SELECT teacher_note, updated_at
+    `SELECT teacher_note, teacher_note_by, updated_at
      FROM day_reports
      WHERE student_id = $1 AND date = $2::date`,
     [studentId, dateKey]
   );
 
   if (dayRes.rows.length === 0) {
-    return { habits: {}, teacherNote: '', updatedAt: new Date().toISOString() };
+    return { habits: {}, teacherNote: '', teacherNoteBy: '', updatedAt: new Date().toISOString() };
   }
 
   const habitRes = await client.query(
@@ -455,6 +455,7 @@ async function getDayEntry(client, studentId, dateKey) {
   return {
     habits,
     teacherNote: day.teacher_note || '',
+    teacherNoteBy: day.teacher_note_by || '',
     updatedAt: day.updated_at instanceof Date ? day.updated_at.toISOString() : new Date(day.updated_at).toISOString(),
   };
 }
@@ -468,6 +469,7 @@ async function buildReports(studentIds) {
     `SELECT dr.student_id,
             to_char(dr.date, 'YYYY-MM-DD') AS date_key,
             dr.teacher_note,
+            dr.teacher_note_by,
             dr.updated_at AS day_updated_at,
             rh.habit_id,
             rh.source,
@@ -490,6 +492,7 @@ async function buildReports(studentIds) {
       reports[row.student_id][row.date_key] = {
         habits: {},
         teacherNote: row.teacher_note || '',
+        teacherNoteBy: row.teacher_note_by || '',
         updatedAt:
           row.day_updated_at instanceof Date
             ? row.day_updated_at.toISOString()
@@ -542,6 +545,7 @@ async function buildSemesterReports(studentIds) {
     `SELECT sr.student_id,
             sr.semester_key,
             sr.teacher_note,
+            sr.teacher_note_by,
             sr.parent_note,
             sr.updated_at AS sem_updated_at,
             sh.habit_id,
@@ -564,6 +568,7 @@ async function buildSemesterReports(studentIds) {
       reports[row.student_id][row.semester_key] = {
         habits: {},
         teacherNote: row.teacher_note || '',
+        teacherNoteBy: row.teacher_note_by || '',
         parentNote: row.parent_note || '',
         updatedAt:
           row.sem_updated_at instanceof Date
@@ -597,6 +602,7 @@ async function buildSemesterReports(studentIds) {
 async function getSemesterEntry(client, studentId, semesterKey) {
   const { rows } = await client.query(
     `SELECT sr.teacher_note,
+            sr.teacher_note_by,
             sr.parent_note,
             sr.updated_at AS sem_updated_at,
             sh.habit_id,
@@ -613,12 +619,13 @@ async function getSemesterEntry(client, studentId, semesterKey) {
   );
 
   if (rows.length === 0) {
-    return { habits: {}, teacherNote: '', parentNote: '', updatedAt: new Date().toISOString() };
+    return { habits: {}, teacherNote: '', teacherNoteBy: '', parentNote: '', updatedAt: new Date().toISOString() };
   }
 
   const entry = {
     habits: {},
     teacherNote: rows[0].teacher_note || '',
+    teacherNoteBy: rows[0].teacher_note_by || '',
     parentNote: rows[0].parent_note || '',
     updatedAt:
       rows[0].sem_updated_at instanceof Date
@@ -709,10 +716,11 @@ async function applySemesterEntry(client, { session, student, fields }) {
   );
 
   if (isStaff && hasTeacherNote) {
+    const noteBy = teacherNote.trim() ? session.actorName || '' : '';
     await client.query(
-      `UPDATE semester_reports SET teacher_note = $3, updated_at = now()
+      `UPDATE semester_reports SET teacher_note = $3, teacher_note_by = $4, updated_at = now()
        WHERE student_id = $1 AND semester_key = $2`,
-      [studentId, semesterKey, teacherNote]
+      [studentId, semesterKey, teacherNote, noteBy]
     );
   }
   if (!isStaff && hasParentNote) {
@@ -797,10 +805,11 @@ async function applyReportEntry(client, { session, student, fields }) {
 
   // Catatan guru hanya boleh diubah oleh guru/kepala sekolah; wali murid tidak bisa menimpanya lewat API.
   if ((session.role === 'teacher' || session.role === 'principal') && hasTeacherNote) {
+    const noteBy = teacherNote.trim() ? session.actorName || '' : '';
     await client.query(
-      `UPDATE day_reports SET teacher_note = $3, updated_at = now()
+      `UPDATE day_reports SET teacher_note = $3, teacher_note_by = $4, updated_at = now()
        WHERE student_id = $1 AND date = $2::date`,
-      [studentId, date, teacherNote]
+      [studentId, date, teacherNote, noteBy]
     );
   }
 

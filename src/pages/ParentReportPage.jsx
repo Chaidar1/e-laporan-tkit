@@ -64,13 +64,48 @@ export function ParentReportPage({
   const weekDays = useMemo(() => getWeekDates(dateKey), [dateKey]);
 
   const weekRangeLabel = `${weekDays[0].dayNum}–${weekDays[6].dayNum} · ${student.name}`;
-  const latestNoteFromData = Object.keys(studentReports)
-    .sort()
-    .reverse()
-    .map((dk) => studentReports[dk]?.teacherNote)
-    .find((note) => typeof note === 'string' && note.trim());
-  const latestNote =
-    studentReports[dateKey]?.teacherNote || latestNoteFromData || 'Belum ada catatan dari guru untuk saat ini.';
+  const latestNoteEntry = useMemo(() => {
+    const todayRep = studentReports[dateKey];
+    if (typeof todayRep?.teacherNote === 'string' && todayRep.teacherNote.trim()) {
+      return { note: todayRep.teacherNote, by: todayRep.teacherNoteBy || '' };
+    }
+    const sortedKeys = Object.keys(studentReports).sort().reverse();
+    for (const dk of sortedKeys) {
+      const rep = studentReports[dk];
+      if (typeof rep?.teacherNote === 'string' && rep.teacherNote.trim()) {
+        return { note: rep.teacherNote, by: rep.teacherNoteBy || '' };
+      }
+    }
+    return { note: '', by: '' };
+  }, [studentReports, dateKey]);
+
+  const dailyEntry = studentReports[selectedDay] || { habits: {}, teacherNote: '', teacherNoteBy: '' };
+
+  // Untuk tab Harian: ikuti tanggal yang sedang dipilih (selectedDay).
+  // Untuk tab Pekanan & Bulanan: ambil catatan terbaru dari guru.
+  const activeNoteText =
+    period === 'daily'
+      ? (dailyEntry.teacherNote || '').trim()
+      : (latestNoteEntry.note || '').trim();
+  const activeNoteAuthor =
+    period === 'daily'
+      ? activeNoteText && dailyEntry.teacherNoteBy
+        ? dailyEntry.teacherNoteBy
+        : teacherName
+      : activeNoteText && latestNoteEntry.by
+      ? latestNoteEntry.by
+      : teacherName;
+  const activeNoteDisplay =
+    activeNoteText ||
+    (period === 'daily'
+      ? 'Belum ada catatan dari guru untuk tanggal ini.'
+      : 'Belum ada catatan dari guru untuk saat ini.');
+
+  const semTeacherNoteText = (semesterEntry.teacherNote || '').trim();
+  const semTeacherNoteAuthor =
+    semTeacherNoteText && semesterEntry.teacherNoteBy
+      ? semesterEntry.teacherNoteBy
+      : teacherName;
 
   const getDotStyle = (lvl, dk, fg) => {
     const color = settings.theme === 'light' ? fg : 'var(--primary)';
@@ -111,7 +146,6 @@ export function ParentReportPage({
     });
   }, [studentReports, reportSource]);
 
-  const dailyEntry = studentReports[selectedDay] || { habits: {}, teacherNote: '' };
   const semParentFilled = HABITS.filter(
     (h) => (getHabitSourceEntry(semesterEntry.habits, h.id, 'parent')?.level || 0) > 0
   ).length;
@@ -195,8 +229,8 @@ export function ParentReportPage({
               onClick={() =>
                 speak(
                   period === 'semester'
-                    ? `Laporan semester ${student.name}, ${semesterInfo.label}. ${semesterEntry.teacherNote || 'Belum ada catatan refleksi semester dari guru.'}`
-                    : `Laporan ${student.name}. ${latestNote}`
+                    ? `Laporan semester ${student.name}, ${semesterInfo.label}. Refleksi ${semTeacherNoteAuthor}: ${semTeacherNoteText || 'Belum ada catatan refleksi semester dari guru.'}`
+                    : `Laporan ${student.name}. Catatan ${activeNoteAuthor}: ${activeNoteDisplay}`
                 )
               }
               aria-label="Bacakan laporan"
@@ -763,12 +797,12 @@ export function ParentReportPage({
           {/* Refleksi Semester Sekolah & Rumah */}
           <div className="card-surface" style={{ borderRadius: 16, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
-              <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Refleksi Semester · {teacherName}</div>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Refleksi Semester · {semTeacherNoteAuthor}</div>
               <button
                 type="button"
                 onClick={() =>
                   speak(
-                    `Refleksi semester dari ${teacherName}: ${semesterEntry.teacherNote || 'Belum ada catatan refleksi semester dari sekolah.'}`
+                    `Refleksi semester dari ${semTeacherNoteAuthor}: ${semTeacherNoteText || 'Belum ada catatan refleksi semester dari sekolah.'}`
                   )
                 }
                 className="btn-pill-outline no-print"
@@ -779,7 +813,7 @@ export function ParentReportPage({
               </button>
             </div>
             <div style={{ fontSize: '0.875rem', lineHeight: 1.45 }}>
-              {semesterEntry.teacherNote || 'Belum ada catatan refleksi semester dari sekolah.'}
+              {semTeacherNoteText || 'Belum ada catatan refleksi semester dari sekolah.'}
             </div>
           </div>
 
@@ -795,10 +829,10 @@ export function ParentReportPage({
       {period !== 'semester' && (
         <div className="card-surface" style={{ borderRadius: 16, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
-            <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Catatan {teacherName}</div>
+            <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Catatan {activeNoteAuthor}</div>
             <button
               type="button"
-              onClick={() => speak(`Catatan ${teacherName}: ${latestNote}`)}
+              onClick={() => speak(`Catatan ${activeNoteAuthor}: ${activeNoteDisplay}`)}
               className="btn-pill-outline no-print"
               style={{ background: 'var(--bg-mint)', color: 'var(--primary-deep)' }}
             >
@@ -806,7 +840,7 @@ export function ParentReportPage({
               {t.listen}
             </button>
           </div>
-          <div style={{ fontSize: '0.875rem', lineHeight: 1.4 }}>{latestNote}</div>
+          <div style={{ fontSize: '0.875rem', lineHeight: 1.4 }}>{activeNoteDisplay}</div>
         </div>
       )}
       </div>

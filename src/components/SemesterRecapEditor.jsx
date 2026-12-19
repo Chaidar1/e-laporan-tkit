@@ -347,9 +347,16 @@ export function SemesterRecapEditor({
       {/* Catatan Refleksi Semester */}
       <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <label htmlFor="sem-overall-note" style={{ fontSize: '0.9375rem', fontWeight: 800 }}>
-            {source === 'teacher' ? 'Catatan Refleksi Semester (Sekolah)' : 'Catatan Refleksi Semester (Rumah)'}
-          </label>
+          <div>
+            <label htmlFor="sem-overall-note" style={{ fontSize: '0.9375rem', fontWeight: 800 }}>
+              {source === 'teacher' ? 'Catatan Refleksi Semester (Sekolah)' : 'Catatan Refleksi Semester (Rumah)'}
+            </label>
+            {source === 'teacher' && semesterEntry?.teacherNote && semesterEntry?.teacherNoteBy && (
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                Terakhir ditulis oleh: {semesterEntry.teacherNoteBy}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() =>

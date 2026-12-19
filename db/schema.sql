@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS day_reports (
   student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
   date DATE NOT NULL,
   teacher_note TEXT NOT NULL DEFAULT '',
+  teacher_note_by TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (student_id, date)
 );
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS semester_reports (
   student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
   semester_key TEXT NOT NULL,
   teacher_note TEXT NOT NULL DEFAULT '',
+  teacher_note_by TEXT NOT NULL DEFAULT '',
   parent_note TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (student_id, semester_key)
@@ -141,6 +143,8 @@ ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_sender_role_check;
 ALTER TABLE messages ADD CONSTRAINT messages_sender_role_check CHECK (sender_role IN ('teacher', 'parent', 'principal'));
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio TEXT NOT NULL DEFAULT '';
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_duration INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE day_reports ADD COLUMN IF NOT EXISTS teacher_note_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS teacher_note_by TEXT NOT NULL DEFAULT '';
 
 -- Migrasi source (parent vs teacher) pada report_habits
 ALTER TABLE report_habits ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'teacher';

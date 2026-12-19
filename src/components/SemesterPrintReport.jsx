@@ -34,6 +34,7 @@ export function SemesterPrintReport({
   const schoolNpsn = school?.npsn || '70062732';
   const habits = semesterEntry?.habits || {};
   const teacherNote = semesterEntry?.teacherNote || '';
+  const teacherNoteBy = semesterEntry?.teacherNoteBy || '';
   const parentNote = semesterEntry?.parentNote || '';
   const cleanPrincipal = String(principalName || '').trim();
   const cleanTeacher = String(teacherSignName || '').trim();
@@ -146,7 +147,9 @@ export function SemesterPrintReport({
       {/* Catatan Refleksi Semester */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 22 }}>
         <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
-          <div style={{ fontWeight: 800, marginBottom: 4 }}>Catatan Refleksi Sekolah</div>
+          <div style={{ fontWeight: 800, marginBottom: 4 }}>
+            Catatan Refleksi Sekolah{teacherNote && teacherNoteBy ? ` (${teacherNoteBy})` : ''}
+          </div>
           <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
             {teacherNote || 'Belum ada catatan refleksi semester dari guru.'}
           </div>

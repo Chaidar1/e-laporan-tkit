@@ -448,49 +448,56 @@ export function ParentHomePage({
         </div>
       </div>
 
-      <div
-        className="card-surface"
-        style={{
-          borderRadius: 16,
-          padding: '10px 12px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() =>
-            speak(
-              dayReport.teacherNote
-                ? `Pesan ${teacherName}: ${dayReport.teacherNote}`
-                : `Belum ada catatan khusus dari ${teacherName} untuk tanggal ini.`
-            )
-          }
-          aria-label={`Dengarkan pesan ${teacherName}`}
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            border: '2px solid var(--primary)',
-            background: 'var(--bg-mint)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flex: 'none',
-            cursor: 'pointer',
-            color: 'var(--primary-deep)',
-          }}
-        >
-          <AppIcon name="speakerShort" size={22} />
-        </button>
-        <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={onOpenMessages} role="button" tabIndex={0}>
-          <div style={{ fontSize: '0.875rem', fontWeight: 800 }}>{t.teacherMessage(teacherName)}</div>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
-            {dayReport.teacherNote || 'Belum ada catatan khusus hari ini. Ketuk untuk kirim pesan ke guru.'}
+      {(() => {
+        const homeNoteText = (dayReport.teacherNote || '').trim();
+        const homeNoteAuthor =
+          homeNoteText && dayReport.teacherNoteBy ? dayReport.teacherNoteBy : teacherName;
+        return (
+          <div
+            className="card-surface"
+            style={{
+              borderRadius: 16,
+              padding: '10px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                speak(
+                  homeNoteText
+                    ? `Pesan ${homeNoteAuthor}: ${homeNoteText}`
+                    : `Belum ada catatan khusus dari ${homeNoteAuthor} untuk tanggal ini.`
+                )
+              }
+              aria-label={`Dengarkan pesan ${homeNoteAuthor}`}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                border: '2px solid var(--primary)',
+                background: 'var(--bg-mint)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flex: 'none',
+                cursor: 'pointer',
+                color: 'var(--primary-deep)',
+              }}
+            >
+              <AppIcon name="speakerShort" size={22} />
+            </button>
+            <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={onOpenMessages} role="button" tabIndex={0}>
+              <div style={{ fontSize: '0.875rem', fontWeight: 800 }}>{t.teacherMessage(homeNoteAuthor)}</div>
+              <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                {homeNoteText || 'Belum ada catatan khusus hari ini. Ketuk untuk kirim pesan ke guru.'}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* MODAL ISI CATATAN RUMAH (WALI) */}
       {selectedHabit && modalMode === 'edit_parent' && (

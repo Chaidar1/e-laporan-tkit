@@ -1,15 +1,40 @@
-import React, { useState } from 'react';
-import mascotIdleImg from '../assets/mascot-idle.png';
-import mascotSpeakingImg from '../assets/mascot-speaking.png';
+import React, { useEffect, useState } from 'react';
+import mascotIdleImg from '../assets/mascot-idle.webp';
+import mascotSpeakingImg from '../assets/mascot-speaking.webp';
+import mascotSpeaking2Img from '../assets/mascot-speaking-2.webp';
 import { AppIcon } from './Icons';
 import { useUDL } from '../context/UDLContext';
 
+const TALK_SEQUENCE = [1, 2, 1, 0, 2, 1];
+const FRAMES = [mascotIdleImg, mascotSpeakingImg, mascotSpeaking2Img];
+
 export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) {
-  const { speak, stopSpeaking, isSpeaking, isLoadingAudio, spokenText, lastSpokenText } = useUDL();
+  const { settings, speak, stopSpeaking, isSpeaking, isLoadingAudio, spokenText, lastSpokenText } = useUDL();
   const [minimized, setMinimized] = useState(false);
+  const [talkStep, setTalkStep] = useState(0);
 
   const isBusy = isSpeaking || isLoadingAudio;
   const showFull = isBusy || !minimized;
+
+  // Animasi multi-frame mulut & gestur tangan saat berbicara (menghormati reduceMotion UDL)
+  useEffect(() => {
+    if (!isSpeaking || settings.reduceMotion) {
+      setTalkStep(0);
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      setTalkStep((s) => (s + 1) % TALK_SEQUENCE.length);
+    }, 230);
+    return () => clearInterval(timer);
+  }, [isSpeaking, settings.reduceMotion]);
+
+  const activeFrameIdx = isSpeaking
+    ? settings.reduceMotion
+      ? 1
+      : TALK_SEQUENCE[talkStep]
+    : isLoadingAudio
+    ? 2
+    : 0;
 
   const handleMascotClick = () => {
     if (isBusy) {
@@ -67,7 +92,6 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
 
       {showFull ? (
         <div className="mascot-stage">
-          {/* Tombol kecil untuk melipat maskot sementara jika dibutuhkan */}
           {!isBusy && (
             <button
               type="button"
@@ -83,7 +107,7 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
           <button
             type="button"
             onClick={handleMascotClick}
-            className={`mascot-figure-btn${isSpeaking ? ' speaking' : ''}`}
+            className={`mascot-figure-btn${isSpeaking ? ' speaking' : isLoadingAudio ? ' loading' : ''}`}
             aria-label={
               isSpeaking
                 ? 'Karakter pemandu sedang berbicara. Ketuk untuk menghentikan suara.'
@@ -91,17 +115,33 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
             }
             title={isSpeaking ? 'Ketuk untuk hentikan suara' : 'Ketuk untuk dengarkan pemandu'}
           >
+            {/* Aura lembut & percikan bintang ceria saat berbicara */}
             {isSpeaking && (
-              <span className="mascot-speak-badge" aria-hidden="true">
-                <AppIcon name="speakerShort" size={13} color="#FFFFFF" />
-              </span>
+              <>
+                <span className="mascot-aura paud-decor" aria-hidden="true" />
+                <span className="mascot-sparkle sp-1 paud-decor" aria-hidden="true">✦</span>
+                <span className="mascot-sparkle sp-2 paud-decor" aria-hidden="true">♪</span>
+                <span className="mascot-sparkle sp-3 paud-decor" aria-hidden="true">✦</span>
+                <span className="mascot-speak-badge" aria-hidden="true">
+                  <AppIcon name="speakerShort" size={14} color="#FFFFFF" />
+                </span>
+              </>
             )}
-            <img
-              src={isSpeaking ? mascotSpeakingImg : mascotIdleImg}
-              alt="Karakter Pemandu TK IT Ar-Rahman Al-Ikhlas"
-              className={`mascot-img${isSpeaking ? ' talking' : ' idle'}`}
-              draggable={false}
-            />
+
+            {/* 3 frame HD WebP bertumpuk rata pada alas sepatu agar transisi nol-kedip */}
+            <span className={`mascot-frame-box${isSpeaking ? ' talking' : isLoadingAudio ? ' loading' : ' idle'}`}>
+              {FRAMES.map((src, idx) => (
+                <img
+                  key={idx}
+                  src={src}
+                  alt={idx === 0 ? 'Karakter Pemandu TK IT Ar-Rahman Al-Ikhlas' : ''}
+                  aria-hidden={idx !== 0 ? 'true' : undefined}
+                  className={`mascot-frame-img${activeFrameIdx === idx ? ' active' : ''}`}
+                  decoding="async"
+                  draggable={false}
+                />
+              ))}
+            </span>
             <span className="mascot-shadow" aria-hidden="true" />
           </button>
         </div>
@@ -117,7 +157,7 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
             src={mascotIdleImg}
             alt=""
             aria-hidden="true"
-            style={{ width: 22, height: 34, objectFit: 'contain' }}
+            style={{ width: 26, height: 38, objectFit: 'contain' }}
           />
           <span>Pemandu</span>
         </button>

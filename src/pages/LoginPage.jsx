@@ -108,18 +108,18 @@ export function LoginPage({ onLogin, onOpenUDL }) {
               key={h.id}
               title={h.name}
               style={{
-                width: 30,
-                height: 30,
-                borderRadius: 11,
+                width: 34,
+                height: 34,
+                borderRadius: 12,
                 background: h.bg,
                 border: '2px solid #FFFFFF',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+                boxShadow: '0 3px 8px rgba(0,0,0,0.09)',
               }}
             >
-              <AppIcon name={h.icon} size={16} color={h.fg} />
+              <AppIcon name={h.icon} size={22} color={h.fg} />
             </span>
           ))}
         </div>

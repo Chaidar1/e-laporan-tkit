@@ -189,28 +189,31 @@ export function TeacherDailyInputPage({
       <div
         style={{
           background: settings.theme === 'contrast' ? '#000000' : habit.bg,
-          border: settings.theme === 'contrast' ? '2px solid #FFFFFF' : '0',
-          borderRadius: 20,
-          padding: 14,
+          border: settings.theme === 'contrast' ? '2px solid #FFFFFF' : '2px solid rgba(255,255,255,0.75)',
+          borderRadius: 24,
+          padding: 16,
           display: 'flex',
           flexDirection: 'column',
           gap: 10,
+          boxShadow: 'var(--shadow-card)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
             style={{
-              width: 60,
-              height: 60,
-              borderRadius: 30,
+              width: 66,
+              height: 66,
+              borderRadius: 22,
               background: '#FFFFFF',
+              border: '3px solid rgba(255,255,255,0.9)',
+              boxShadow: '0 6px 16px rgba(15, 23, 42, 0.1)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flex: 'none',
             }}
           >
-            <AppIcon name={habit.icon} size={34} color={habit.fg} />
+            <AppIcon name={habit.icon} size={42} color={habit.fg} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2

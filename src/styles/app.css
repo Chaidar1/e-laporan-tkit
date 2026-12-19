@@ -429,14 +429,32 @@ html[data-theme='contrast'] .nav-item.active {
 }
 
 .paud-icon-badge {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   border-radius: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.07);
+  transition: transform 0.16s ease;
+}
+
+.habit-card-row:hover .paud-icon-badge {
+  transform: scale(1.06) rotate(-2deg);
+}
+
+.paud-svg-icon {
+  shape-rendering: geometricPrecision;
+  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.08));
+}
+
+html[data-theme='contrast'] .paud-svg-icon {
+  filter: none;
+}
+
+html[data-theme='contrast'] .paud-svg-icon * {
+  stroke: #FFFF00 !important;
 }
 
 .rainbow-dots-row {

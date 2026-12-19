@@ -518,14 +518,14 @@ export function ParentHomePage({
                 <div
                   className="paud-icon-badge"
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 16,
+                    width: 48,
+                    height: 48,
+                    borderRadius: 17,
                     background: iconBg,
-                    border: activeLvl > 0 && isLight ? '2px solid rgba(255,255,255,0.9)' : '2px solid rgba(255,255,255,0.6)',
+                    border: activeLvl > 0 && isLight ? '2.5px solid rgba(255,255,255,0.95)' : '2px solid rgba(255,255,255,0.75)',
                   }}
                 >
-                  <AppIcon name={h.icon} size={24} color={h.fg} />
+                  <AppIcon name={h.icon} size={30} color={h.fg} />
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>

@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import logoImg from '../assets/logo.png';
 import {
   HABITS,
   LEVELS,
   computeSemesterDailySuggestions,
+  evaluateReportCompleteness,
+  formatMonthYearId,
   formatShortDateId,
   getHabitSourceEntry,
   getSemesterInfo,
@@ -14,7 +15,8 @@ import {
 } from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
-import { SemesterPrintReport, resolveClassTeacherSignName } from '../components/SemesterPrintReport';
+import { ReportPrintDocument, resolveClassTeacherSignName } from '../components/SemesterPrintReport';
+import { PrintBlockedAlertModal } from '../components/PrintBlockedAlertModal';
 import { useUDL } from '../context/UDLContext';
 
 export function ParentReportPage({
@@ -34,6 +36,7 @@ export function ParentReportPage({
   const [selectedDay, setSelectedDay] = useState(dateKey);
   const [semesterKey, setSemesterKey] = useState(() => getSemesterKeyFromDate(dateKey));
   const [showSemesterEditor, setShowSemesterEditor] = useState(false);
+  const [showPrintBlocked, setShowPrintBlocked] = useState(false);
 
   const studentReports = reports[student.id] || {};
   const studentSemMap = semesterReports[student.id] || {};
@@ -125,9 +128,11 @@ export function ParentReportPage({
     return { background: '#FFFFFF', border: `2px solid ${color}`, title: t.habitStatus.empty };
   };
 
-  // Monthly / 30-day aggregation per selected source
+  const monthKey = useMemo(() => String(selectedDay || dateKey).slice(0, 7), [selectedDay, dateKey]);
+
+  // Monthly aggregation strictly for the active month per selected source
   const monthlyStats = useMemo(() => {
-    const entries = Object.entries(studentReports);
+    const entries = Object.entries(studentReports).filter(([dk]) => dk.startsWith(`${monthKey}-`));
     return HABITS.map((h) => {
       let sum = 0;
       let count = 0;
@@ -144,7 +149,7 @@ export function ParentReportPage({
       const pct = Math.round((avg / 4) * 100);
       return { habit: h, count, bsbCount, avg, pct };
     });
-  }, [studentReports, reportSource]);
+  }, [studentReports, reportSource, monthKey]);
 
   const semParentFilled = HABITS.filter(
     (h) => (getHabitSourceEntry(semesterEntry.habits, h.id, 'parent')?.level || 0) > 0
@@ -153,41 +158,50 @@ export function ParentReportPage({
     (h) => (getHabitSourceEntry(semesterEntry.habits, h.id, 'teacher')?.level || 0) > 0
   ).length;
 
+  const completeness = useMemo(
+    () =>
+      evaluateReportCompleteness({
+        period,
+        studentReports,
+        semesterEntry,
+        selectedDay,
+        weekDays,
+        monthKey,
+        semesterKey,
+      }),
+    [period, studentReports, semesterEntry, selectedDay, weekDays, monthKey, semesterKey]
+  );
+
+  const handleTryPrint = () => {
+    if (!completeness.canPrint) {
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    window.print();
+  };
+
   return (
     <div className="scroll-content" style={{ gap: 12 }}>
-      {/* Print-only header / full semester PDF document */}
-      {period === 'semester' ? (
-        <SemesterPrintReport
-          school={school}
-          student={student}
-          semesterKey={semesterKey}
-          semesterEntry={semesterEntry}
-          principalName={principalName}
-          teacherSignName={teacherSignName}
-        />
-      ) : (
-        <div className="print-only" style={{ borderBottom: '2px solid #0F766E', paddingBottom: 12, marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <img src={logoImg} alt="Logo Sekolah" style={{ width: 56, height: 56 }} />
-            <div>
-              <div style={{ fontSize: 18, fontWeight: 800 }}>
-                {school?.name || 'TK IT Ar-Rahman Al-Ikhlas Sindangkerta'}
-              </div>
-              <div style={{ fontSize: 13 }}>
-                NPSN {school?.npsn || '70062732'} · E-Laporan 7 Kebiasaan Anak Indonesia Hebat
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>
-                Nama Anak: {student.name} ({student.classGroup}) · Wali Murid: {student.parentName}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Print-only formal PDF document (Harian, Pekanan, Bulanan, Semester) + Print Guard */}
+      <ReportPrintDocument
+        period={period}
+        school={school}
+        student={student}
+        studentReports={studentReports}
+        selectedDay={selectedDay}
+        weekDays={weekDays}
+        monthKey={monthKey}
+        semesterKey={semesterKey}
+        semesterEntry={semesterEntry}
+        activeNoteText={activeNoteText}
+        activeNoteAuthor={activeNoteAuthor}
+        principalName={principalName}
+        teacherSignName={teacherSignName}
+        completeness={completeness}
+      />
 
-      <div
-        className={period === 'semester' ? 'no-print' : undefined}
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-      >
+      <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, fontSize: '1.5rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
@@ -200,13 +214,19 @@ export function ParentReportPage({
                 : t.weeklyReportTitle}
             </h1>
             <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
-              {period === 'semester' ? `${semesterInfo.shortLabel} · ${student.name}` : weekRangeLabel}
+              {period === 'semester'
+                ? `${semesterInfo.shortLabel} · ${student.name}`
+                : period === 'monthly'
+                ? `${formatMonthYearId(monthKey)} · ${student.name}`
+                : period === 'daily'
+                ? `${formatShortDateId(selectedDay)} · ${student.name}`
+                : weekRangeLabel}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8 }} className="no-print">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handleTryPrint}
               aria-label="Unduh laporan sebagai PDF"
               style={{
                 width: 48,
@@ -597,7 +617,7 @@ export function ParentReportPage({
       {period === 'monthly' && (
         <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-            Ringkasan progresi kebiasaan ({reportSource === 'teacher' ? 'Dari Sekolah' : 'Catatan Rumah'}) — tanpa peringkat, apresiatif.
+            Ringkasan progresi kebiasaan bulan {formatMonthYearId(monthKey)} ({reportSource === 'teacher' ? 'Dari Sekolah' : 'Catatan Rumah'}) — tanpa peringkat, apresiatif.
           </div>
           {monthlyStats.map(({ habit: h, count, bsbCount, pct }) => (
             <div key={h.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -609,7 +629,7 @@ export function ParentReportPage({
                   {settings.language === 'su' ? h.nameSu : h.name}
                 </span>
                 <span style={{ color: 'var(--primary-link)' }}>
-                  {bsbCount} dari {count || 1} hari konsisten
+                  {count > 0 ? `${bsbCount} dari ${count} hari konsisten` : 'Belum diisi'}
                 </span>
               </div>
               <div style={{ height: 10, borderRadius: 5, background: 'var(--bg-subtle)', overflow: 'hidden' }}>
@@ -674,7 +694,7 @@ export function ParentReportPage({
               )}
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={handleTryPrint}
                 className="btn-secondary"
                 style={{ flex: 1, minHeight: 48, fontSize: '0.875rem' }}
               >
@@ -891,6 +911,27 @@ export function ParentReportPage({
             />
           </div>
         </div>
+      )}
+
+      {/* Alert Modal saat data Rumah atau Sekolah belum lengkap untuk Unduh PDF / Cetak */}
+      {showPrintBlocked && (
+        <PrintBlockedAlertModal
+          completeness={completeness}
+          onClose={() => setShowPrintBlocked(false)}
+          actionLabel={
+            period === 'semester' && completeness.missingParent.length > 0 && onSaveSemesterReport
+              ? 'Isi Rekap Rumah Sekarang'
+              : ''
+          }
+          onAction={
+            period === 'semester' && completeness.missingParent.length > 0 && onSaveSemesterReport
+              ? () => {
+                  setShowPrintBlocked(false);
+                  setShowSemesterEditor(true);
+                }
+              : null
+          }
+        />
       )}
     </div>
   );

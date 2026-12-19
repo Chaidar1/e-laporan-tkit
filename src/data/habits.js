@@ -297,3 +297,98 @@ export function formatPrintDateId(date = new Date()) {
   ];
   return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
+
+export function formatMonthYearId(monthKey) {
+  const [y, m] = String(monthKey || '').split('-').map(Number);
+  const months = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+  ];
+  if (!y || !m || m < 1 || m > 12) return monthKey || '';
+  return `${months[m - 1]} ${y}`;
+}
+
+export function evaluateReportCompleteness({
+  period, // 'daily' | 'weekly' | 'monthly' | 'semester'
+  studentReports = {},
+  semesterEntry = null,
+  selectedDay,
+  weekDays = [],
+  monthKey,
+  semesterKey,
+}) {
+  const missingParent = [];
+  const missingTeacher = [];
+  let periodTitle = '';
+
+  if (period === 'daily') {
+    periodTitle = `Laporan Harian (${formatShortDateId(selectedDay)})`;
+    const habits = studentReports[selectedDay]?.habits || {};
+    for (const h of HABITS) {
+      if (!(getHabitSourceEntry(habits, h.id, 'parent')?.level > 0)) missingParent.push(h.name);
+      if (!(getHabitSourceEntry(habits, h.id, 'teacher')?.level > 0)) missingTeacher.push(h.name);
+    }
+  } else if (period === 'weekly') {
+    const startLbl = weekDays[0]?.dateKey ? formatShortDateId(weekDays[0].dateKey) : '';
+    const endLbl = weekDays[6]?.dateKey ? formatShortDateId(weekDays[6].dateKey) : '';
+    periodTitle = `Laporan Pekanan (${startLbl} – ${endLbl})`;
+    for (const h of HABITS) {
+      const hasParent = weekDays.some(
+        (wd) => (getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, 'parent')?.level || 0) > 0
+      );
+      const hasTeacher = weekDays.some(
+        (wd) => (getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, 'teacher')?.level || 0) > 0
+      );
+      if (!hasParent) missingParent.push(h.name);
+      if (!hasTeacher) missingTeacher.push(h.name);
+    }
+  } else if (period === 'monthly') {
+    const mk = monthKey || String(selectedDay || toDateKey(new Date())).slice(0, 7);
+    periodTitle = `Laporan Bulanan (${formatMonthYearId(mk)})`;
+    const monthEntries = Object.entries(studentReports).filter(([dk]) => dk.startsWith(`${mk}-`));
+    for (const h of HABITS) {
+      const hasParent = monthEntries.some(
+        ([, rep]) => (getHabitSourceEntry(rep?.habits, h.id, 'parent')?.level || 0) > 0
+      );
+      const hasTeacher = monthEntries.some(
+        ([, rep]) => (getHabitSourceEntry(rep?.habits, h.id, 'teacher')?.level || 0) > 0
+      );
+      if (!hasParent) missingParent.push(h.name);
+      if (!hasTeacher) missingTeacher.push(h.name);
+    }
+  } else {
+    const info = getSemesterInfo(semesterKey);
+    periodTitle = `Laporan Semester (${info.shortLabel})`;
+    const habits = semesterEntry?.habits || {};
+    for (const h of HABITS) {
+      if (!(getHabitSourceEntry(habits, h.id, 'parent')?.level > 0)) missingParent.push(h.name);
+      if (!(getHabitSourceEntry(habits, h.id, 'teacher')?.level > 0)) missingTeacher.push(h.name);
+    }
+  }
+
+  const parentFilled = HABITS.length - missingParent.length;
+  const teacherFilled = HABITS.length - missingTeacher.length;
+  const canPrint = missingParent.length === 0 && missingTeacher.length === 0;
+
+  let message = '';
+  if (!canPrint) {
+    const parts = [];
+    if (missingParent.length > 0) {
+      parts.push(`Catatan Rumah oleh Wali Murid (${parentFilled}/7 terisi)`);
+    }
+    if (missingTeacher.length > 0) {
+      parts.push(`Penilaian Sekolah oleh Guru (${teacherFilled}/7 terisi)`);
+    }
+    message = `${periodTitle} belum dapat diunduh ke PDF atau dicetak karena ${parts.join(' dan ')} belum lengkap. Harap lengkapi 7 kebiasaan baik di rumah (oleh wali murid) maupun di sekolah (oleh guru) terlebih dahulu.`;
+  }
+
+  return {
+    canPrint,
+    periodTitle,
+    parentFilled,
+    teacherFilled,
+    missingParent,
+    missingTeacher,
+    message,
+  };
+}

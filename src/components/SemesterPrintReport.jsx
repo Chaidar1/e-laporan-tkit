@@ -3,7 +3,9 @@ import logoImg from '../assets/logo.png';
 import {
   HABITS,
   LEVELS,
+  formatMonthYearId,
   formatPrintDateId,
+  formatShortDateId,
   getHabitSourceEntry,
   getSemesterInfo,
 } from '../data/habits';
@@ -21,27 +23,26 @@ export function resolveClassTeacherSignName({ student, classTeachers = [], fallb
   return '';
 }
 
-export function SemesterPrintReport({
-  school,
-  student,
-  semesterKey,
-  semesterEntry,
-  principalName = '',
-  teacherSignName = '',
-}) {
-  const info = getSemesterInfo(semesterKey);
-  const schoolName = school?.name || 'TK IT Ar-Rahman Al-Ikhlas Sindangkerta';
-  const schoolNpsn = school?.npsn || '70062732';
-  const habits = semesterEntry?.habits || {};
-  const teacherNote = semesterEntry?.teacherNote || '';
-  const teacherNoteBy = semesterEntry?.teacherNoteBy || '';
-  const parentNote = semesterEntry?.parentNote || '';
-  const cleanPrincipal = String(principalName || '').trim();
-  const cleanTeacher = String(teacherSignName || '').trim();
+function summarizeRangeForHabit(entries, habitId, source) {
+  let sum = 0;
+  let count = 0;
+  let consistent = 0;
+  for (const [, rep] of entries) {
+    const lvl = getHabitSourceEntry(rep?.habits, habitId, source)?.level || 0;
+    if (lvl > 0) {
+      sum += lvl;
+      count += 1;
+      if (lvl >= 3) consistent += 1;
+    }
+  }
+  const avg = count > 0 ? sum / count : 0;
+  const rounded = count > 0 ? Math.min(4, Math.max(1, Math.round(avg))) : 0;
+  return { count, consistent, avg, levelObj: LEVELS[rounded] || LEVELS[0] };
+}
 
+function PrintHeader({ schoolName, schoolNpsn, docTitle, student, periodDesc }) {
   return (
-    <div className="print-only semester-print-doc">
-      {/* Kop Sekolah */}
+    <>
       <div
         style={{
           display: 'flex',
@@ -61,12 +62,11 @@ export function SemesterPrintReport({
             NPSN {schoolNpsn} · E-Laporan 7 Kebiasaan Anak Indonesia Hebat
           </div>
           <div style={{ fontSize: 13, fontWeight: 800, marginTop: 4, color: '#111827' }}>
-            LAPORAN REKAP SEMESTER — {info.label.toUpperCase()} · TA {info.academicYear} ({info.periodText})
+            {docTitle}
           </div>
         </div>
       </div>
 
-      {/* Identitas Anak */}
       <div
         style={{
           display: 'grid',
@@ -89,109 +89,47 @@ export function SemesterPrintReport({
           <strong>Orang Tua / Wali Murid:</strong> {student?.parentName || '-'}
         </div>
         <div>
-          <strong>Periode:</strong> {info.label} ({info.periodText})
+          <strong>Periode:</strong> {periodDesc}
         </div>
       </div>
+    </>
+  );
+}
 
-      {/* Tabel Rekap 7 Kebiasaan */}
-      <table style={{ marginBottom: 14 }}>
-        <thead>
-          <tr>
-            <th style={{ width: 32, textAlign: 'center' }}>No</th>
-            <th style={{ width: '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
-            <th style={{ width: '34%' }}>Capaian di Sekolah (Guru)</th>
-            <th style={{ width: '34%' }}>Capaian di Rumah (Wali Murid)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {HABITS.map((h, idx) => {
-            const tEntry = getHabitSourceEntry(habits, h.id, 'teacher');
-            const pEntry = getHabitSourceEntry(habits, h.id, 'parent');
-            const tObj = LEVELS[tEntry?.level || 0] || LEVELS[0];
-            const pObj = LEVELS[pEntry?.level || 0] || LEVELS[0];
-            return (
-              <tr key={h.id}>
-                <td style={{ textAlign: 'center', fontWeight: 700 }}>{idx + 1}</td>
-                <td style={{ fontWeight: 700 }}>{h.name}</td>
-                <td>
-                  <div style={{ fontWeight: 700 }}>
-                    {tEntry?.level > 0 ? `${tObj.label} (${tObj.code})` : 'Belum diisi'}
-                  </div>
-                  {tEntry?.note && (
-                    <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
-                      “{tEntry.note}”
-                    </div>
-                  )}
-                </td>
-                <td>
-                  <div style={{ fontWeight: 700 }}>
-                    {pEntry?.level > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
-                  </div>
-                  {pEntry?.note && (
-                    <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
-                      “{pEntry.note}”
-                    </div>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+function PrintSignatures({ schoolName, student, teacherSignName, principalName, includePrincipal = true }) {
+  const cleanPrincipal = String(principalName || '').trim();
+  const cleanTeacher = String(teacherSignName || '').trim();
 
-      {/* Keterangan Kode Capaian */}
-      <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
-        <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
-      </div>
-
-      {/* Catatan Refleksi Semester */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 22 }}>
-        <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
-          <div style={{ fontWeight: 800, marginBottom: 4 }}>
-            Catatan Refleksi Sekolah{teacherNote && teacherNoteBy ? ` (${teacherNoteBy})` : ''}
-          </div>
-          <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
-            {teacherNote || 'Belum ada catatan refleksi semester dari guru.'}
+  return (
+    <div className="semester-signature-block" style={{ marginTop: 18 }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: 24,
+          textAlign: 'center',
+          marginBottom: includePrincipal ? 26 : 8,
+        }}
+      >
+        <div>
+          <div style={{ visibility: 'hidden' }}>Sindangkerta, {formatPrintDateId()}</div>
+          <div>Orang Tua / Wali Murid</div>
+          <div style={{ height: 64 }} />
+          <div style={{ fontWeight: 800, textDecoration: 'underline' }}>
+            {student?.parentName || '( .................................... )'}
           </div>
         </div>
-        <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
-          <div style={{ fontWeight: 800, marginBottom: 4 }}>Catatan Refleksi Orang Tua / Wali</div>
-          <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
-            {parentNote || 'Belum ada catatan refleksi semester dari wali murid.'}
+        <div>
+          <div>Sindangkerta, {formatPrintDateId()}</div>
+          <div>Guru Kelas {student?.classGroup || ''}</div>
+          <div style={{ height: 64 }} />
+          <div style={{ fontWeight: 800, textDecoration: cleanTeacher ? 'underline' : 'none' }}>
+            {cleanTeacher || '( .................................... )'}
           </div>
         </div>
       </div>
 
-      {/* Blok Tanda Tangan Resmi */}
-      <div className="semester-signature-block" style={{ marginTop: 18 }}>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 24,
-            textAlign: 'center',
-            marginBottom: 26,
-          }}
-        >
-          <div>
-            <div style={{ visibility: 'hidden' }}>Sindangkerta, {formatPrintDateId()}</div>
-            <div>Orang Tua / Wali Murid</div>
-            <div style={{ height: 64 }} />
-            <div style={{ fontWeight: 800, textDecoration: 'underline' }}>
-              {student?.parentName || '( .................................... )'}
-            </div>
-          </div>
-          <div>
-            <div>Sindangkerta, {formatPrintDateId()}</div>
-            <div>Guru Kelas {student?.classGroup || ''}</div>
-            <div style={{ height: 64 }} />
-            <div style={{ fontWeight: 800, textDecoration: cleanTeacher ? 'underline' : 'none' }}>
-              {cleanTeacher || '( .................................... )'}
-            </div>
-          </div>
-        </div>
-
-        {/* Tanda Tangan Kepala Sekolah */}
+      {includePrincipal && (
         <div style={{ textAlign: 'center', marginTop: 6 }}>
           <div>Mengetahui,</div>
           <div style={{ fontWeight: 700 }}>Kepala Sekolah</div>
@@ -201,7 +139,414 @@ export function SemesterPrintReport({
             {cleanPrincipal || '( .................................... )'}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
+}
+
+export function ReportPrintDocument({
+  period, // 'daily' | 'weekly' | 'monthly' | 'semester'
+  school,
+  student,
+  studentReports = {},
+  selectedDay,
+  weekDays = [],
+  monthKey,
+  semesterKey,
+  semesterEntry,
+  activeNoteText = '',
+  activeNoteAuthor = '',
+  principalName = '',
+  teacherSignName = '',
+  completeness = null,
+}) {
+  const schoolName = school?.name || 'TK IT Ar-Rahman Al-Ikhlas Sindangkerta';
+  const schoolNpsn = school?.npsn || '70062732';
+
+  // Blokir cetak bila pengguna menekan Ctrl+P / menu Cetak browser saat data belum lengkap
+  if (completeness && !completeness.canPrint) {
+    return (
+      <div className="print-only semester-print-doc">
+        <div
+          style={{
+            border: '2px solid #DC2626',
+            borderRadius: 8,
+            padding: 18,
+            color: '#991B1B',
+            background: '#FEF2F2',
+          }}
+        >
+          <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>
+            Laporan Tidak Dapat Dicetak / Diunduh ke PDF
+          </div>
+          <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
+            {completeness.message}
+          </div>
+          <div style={{ fontSize: 12, color: '#111827' }}>
+            <div>
+              <strong>Catatan Rumah (Wali Murid):</strong> {completeness.parentFilled}/7 terisi
+              {completeness.missingParent.length > 0
+                ? ` — Belum diisi: ${completeness.missingParent.join(', ')}`
+                : ' (Lengkap)'}
+            </div>
+            <div style={{ marginTop: 4 }}>
+              <strong>Penilaian Sekolah (Guru):</strong> {completeness.teacherFilled}/7 terisi
+              {completeness.missingTeacher.length > 0
+                ? ` — Belum diisi: ${completeness.missingTeacher.join(', ')}`
+                : ' (Lengkap)'}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (period === 'semester') {
+    const info = getSemesterInfo(semesterKey);
+    const habits = semesterEntry?.habits || {};
+    const teacherNote = semesterEntry?.teacherNote || '';
+    const teacherNoteBy = semesterEntry?.teacherNoteBy || '';
+    const parentNote = semesterEntry?.parentNote || '';
+
+    return (
+      <div className="print-only semester-print-doc">
+        <PrintHeader
+          schoolName={schoolName}
+          schoolNpsn={schoolNpsn}
+          docTitle={`LAPORAN REKAP SEMESTER — ${info.label.toUpperCase()} · TA ${info.academicYear} (${info.periodText})`}
+          student={student}
+          periodDesc={`${info.label} (${info.periodText})`}
+        />
+
+        <table style={{ marginBottom: 14 }}>
+          <thead>
+            <tr>
+              <th style={{ width: 32, textAlign: 'center' }}>No</th>
+              <th style={{ width: '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+              <th style={{ width: '34%' }}>Capaian di Sekolah (Guru)</th>
+              <th style={{ width: '34%' }}>Capaian di Rumah (Wali Murid)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HABITS.map((h, idx) => {
+              const tEntry = getHabitSourceEntry(habits, h.id, 'teacher');
+              const pEntry = getHabitSourceEntry(habits, h.id, 'parent');
+              const tObj = LEVELS[tEntry?.level || 0] || LEVELS[0];
+              const pObj = LEVELS[pEntry?.level || 0] || LEVELS[0];
+              return (
+                <tr key={h.id}>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{idx + 1}</td>
+                  <td style={{ fontWeight: 700 }}>{h.name}</td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>
+                      {tEntry?.level > 0 ? `${tObj.label} (${tObj.code})` : 'Belum diisi'}
+                    </div>
+                    {tEntry?.note && (
+                      <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
+                        “{tEntry.note}”
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>
+                      {pEntry?.level > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
+                    </div>
+                    {pEntry?.note && (
+                      <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
+                        “{pEntry.note}”
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+          <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 22 }}>
+          <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>
+              Catatan Refleksi Sekolah{teacherNote && teacherNoteBy ? ` (${teacherNoteBy})` : ''}
+            </div>
+            <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
+              {teacherNote || 'Belum ada catatan refleksi semester dari guru.'}
+            </div>
+          </div>
+          <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>Catatan Refleksi Orang Tua / Wali</div>
+            <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
+              {parentNote || 'Belum ada catatan refleksi semester dari wali murid.'}
+            </div>
+          </div>
+        </div>
+
+        <PrintSignatures
+          schoolName={schoolName}
+          student={student}
+          teacherSignName={teacherSignName}
+          principalName={principalName}
+          includePrincipal
+        />
+      </div>
+    );
+  }
+
+  if (period === 'daily') {
+    const dailyEntry = studentReports[selectedDay] || { habits: {}, teacherNote: '', teacherNoteBy: '' };
+    const dateDesc = formatShortDateId(selectedDay);
+    const noteText = (dailyEntry.teacherNote || '').trim();
+    const noteBy = dailyEntry.teacherNoteBy || activeNoteAuthor || '';
+
+    return (
+      <div className="print-only semester-print-doc">
+        <PrintHeader
+          schoolName={schoolName}
+          schoolNpsn={schoolNpsn}
+          docTitle={`LAPORAN HARIAN — ${dateDesc.toUpperCase()}`}
+          student={student}
+          periodDesc={dateDesc}
+        />
+
+        <table style={{ marginBottom: 14 }}>
+          <thead>
+            <tr>
+              <th style={{ width: 32, textAlign: 'center' }}>No</th>
+              <th style={{ width: '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+              <th style={{ width: '34%' }}>Capaian di Sekolah (Guru)</th>
+              <th style={{ width: '34%' }}>Capaian di Rumah (Wali Murid)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HABITS.map((h, idx) => {
+              const tEntry = getHabitSourceEntry(dailyEntry.habits, h.id, 'teacher');
+              const pEntry = getHabitSourceEntry(dailyEntry.habits, h.id, 'parent');
+              const tObj = LEVELS[tEntry?.level || 0] || LEVELS[0];
+              const pObj = LEVELS[pEntry?.level || 0] || LEVELS[0];
+              return (
+                <tr key={h.id}>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{idx + 1}</td>
+                  <td style={{ fontWeight: 700 }}>{h.name}</td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>{tObj.label} ({tObj.code})</div>
+                    {tEntry?.note && (
+                      <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
+                        “{tEntry.note}”
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>{pObj.label} ({pObj.code})</div>
+                    {pEntry?.note && (
+                      <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
+                        “{pEntry.note}”
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+          <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
+        </div>
+
+        <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
+          <div style={{ fontWeight: 800, marginBottom: 4 }}>
+            Catatan {noteText && noteBy ? noteBy : 'Sekolah'}
+          </div>
+          <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
+            {noteText || 'Belum ada catatan khusus dari guru untuk tanggal ini.'}
+          </div>
+        </div>
+
+        <PrintSignatures
+          schoolName={schoolName}
+          student={student}
+          teacherSignName={teacherSignName}
+          principalName={principalName}
+          includePrincipal={false}
+        />
+      </div>
+    );
+  }
+
+  if (period === 'weekly') {
+    const startLbl = weekDays[0]?.dateKey ? formatShortDateId(weekDays[0].dateKey) : '';
+    const endLbl = weekDays[6]?.dateKey ? formatShortDateId(weekDays[6].dateKey) : '';
+    const rangeEntries = weekDays.map((wd) => [wd.dateKey, studentReports[wd.dateKey]]);
+
+    return (
+      <div className="print-only semester-print-doc">
+        <PrintHeader
+          schoolName={schoolName}
+          schoolNpsn={schoolNpsn}
+          docTitle={`LAPORAN PEKANAN — ${startLbl.toUpperCase()} S.D. ${endLbl.toUpperCase()}`}
+          student={student}
+          periodDesc={`${startLbl} – ${endLbl}`}
+        />
+
+        <table style={{ marginBottom: 14 }}>
+          <thead>
+            <tr>
+              <th style={{ width: 32, textAlign: 'center' }}>No</th>
+              <th style={{ width: '26%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+              <th style={{ width: '35%' }}>Rekap Sekolah (Guru)</th>
+              <th style={{ width: '35%' }}>Rekap Rumah (Wali Murid)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HABITS.map((h, idx) => {
+              const tSum = summarizeRangeForHabit(rangeEntries, h.id, 'teacher');
+              const pSum = summarizeRangeForHabit(rangeEntries, h.id, 'parent');
+              const tDailyCodes = weekDays
+                .map((wd) => {
+                  const lvl = getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, 'teacher')?.level || 0;
+                  return lvl > 0 ? `${wd.label}:${LEVELS[lvl].code}` : null;
+                })
+                .filter(Boolean)
+                .join(' · ');
+              const pDailyCodes = weekDays
+                .map((wd) => {
+                  const lvl = getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, 'parent')?.level || 0;
+                  return lvl > 0 ? `${wd.label}:${LEVELS[lvl].code}` : null;
+                })
+                .filter(Boolean)
+                .join(' · ');
+
+              return (
+                <tr key={h.id}>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{idx + 1}</td>
+                  <td style={{ fontWeight: 700 }}>{h.name}</td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>
+                      {tSum.levelObj.label} ({tSum.levelObj.code}) · {tSum.consistent}/{tSum.count} hr konsisten
+                    </div>
+                    {tDailyCodes && (
+                      <div style={{ fontSize: 10.5, color: '#374151', marginTop: 2 }}>{tDailyCodes}</div>
+                    )}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>
+                      {pSum.levelObj.label} ({pSum.levelObj.code}) · {pSum.consistent}/{pSum.count} hr konsisten
+                    </div>
+                    {pDailyCodes && (
+                      <div style={{ fontSize: 10.5, color: '#374151', marginTop: 2 }}>{pDailyCodes}</div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+          <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
+        </div>
+
+        <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
+          <div style={{ fontWeight: 800, marginBottom: 4 }}>
+            Catatan {activeNoteText && activeNoteAuthor ? activeNoteAuthor : 'Sekolah'}
+          </div>
+          <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
+            {activeNoteText || 'Belum ada catatan dari guru untuk saat ini.'}
+          </div>
+        </div>
+
+        <PrintSignatures
+          schoolName={schoolName}
+          student={student}
+          teacherSignName={teacherSignName}
+          principalName={principalName}
+          includePrincipal={false}
+        />
+      </div>
+    );
+  }
+
+  // Monthly
+  const mk = monthKey || String(selectedDay || '').slice(0, 7);
+  const monthDesc = formatMonthYearId(mk);
+  const monthEntries = Object.entries(studentReports).filter(([dk]) => dk.startsWith(`${mk}-`));
+
+  return (
+    <div className="print-only semester-print-doc">
+      <PrintHeader
+        schoolName={schoolName}
+        schoolNpsn={schoolNpsn}
+        docTitle={`LAPORAN BULANAN — ${monthDesc.toUpperCase()}`}
+        student={student}
+        periodDesc={monthDesc}
+      />
+
+      <table style={{ marginBottom: 14 }}>
+        <thead>
+          <tr>
+            <th style={{ width: 32, textAlign: 'center' }}>No</th>
+            <th style={{ width: '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+            <th style={{ width: '34%' }}>Rekap Sekolah (Guru)</th>
+            <th style={{ width: '34%' }}>Rekap Rumah (Wali Murid)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {HABITS.map((h, idx) => {
+            const tSum = summarizeRangeForHabit(monthEntries, h.id, 'teacher');
+            const pSum = summarizeRangeForHabit(monthEntries, h.id, 'parent');
+            return (
+              <tr key={h.id}>
+                <td style={{ textAlign: 'center', fontWeight: 700 }}>{idx + 1}</td>
+                <td style={{ fontWeight: 700 }}>{h.name}</td>
+                <td>
+                  <div style={{ fontWeight: 700 }}>
+                    {tSum.levelObj.label} ({tSum.levelObj.code})
+                  </div>
+                  <div style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>
+                    {tSum.consistent} dari {tSum.count} hari konsisten ({Math.round((tSum.avg / 4) * 100)}%)
+                  </div>
+                </td>
+                <td>
+                  <div style={{ fontWeight: 700 }}>
+                    {pSum.levelObj.label} ({pSum.levelObj.code})
+                  </div>
+                  <div style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>
+                    {pSum.consistent} dari {pSum.count} hari konsisten ({Math.round((pSum.avg / 4) * 100)}%)
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+        <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
+      </div>
+
+      <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
+        <div style={{ fontWeight: 800, marginBottom: 4 }}>
+          Catatan {activeNoteText && activeNoteAuthor ? activeNoteAuthor : 'Sekolah'}
+        </div>
+        <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
+          {activeNoteText || 'Belum ada catatan dari guru untuk saat ini.'}
+        </div>
+      </div>
+
+      <PrintSignatures
+        schoolName={schoolName}
+        student={student}
+        teacherSignName={teacherSignName}
+        principalName={principalName}
+        includePrincipal={false}
+      />
+    </div>
+  );
+}
+
+export function SemesterPrintReport(props) {
+  return <ReportPrintDocument period="semester" {...props} />;
 }

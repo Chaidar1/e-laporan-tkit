@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
-import { getSemesterInfo, getSemesterOptions } from '../data/habits';
+import React, { useMemo, useState } from 'react';
+import { evaluateReportCompleteness, getSemesterInfo, getSemesterOptions } from '../data/habits';
 import { AppIcon } from '../components/Icons';
 import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
 import { SemesterPrintReport, resolveClassTeacherSignName } from '../components/SemesterPrintReport';
+import { PrintBlockedAlertModal } from '../components/PrintBlockedAlertModal';
 import { useUDL } from '../context/UDLContext';
 
 export function TeacherSemesterInputPage({
@@ -20,7 +21,8 @@ export function TeacherSemesterInputPage({
   onBack,
   onSaveSemesterReport,
 }) {
-  const { speak } = useUDL();
+  const { settings, speak } = useUDL();
+  const [showPrintBlocked, setShowPrintBlocked] = useState(false);
 
   const studentSemMap = semesterReports[student.id] || {};
   const semesterEntry = studentSemMap[semesterKey] || {
@@ -34,6 +36,25 @@ export function TeacherSemesterInputPage({
   );
   const info = useMemo(() => getSemesterInfo(semesterKey), [semesterKey]);
 
+  const completeness = useMemo(
+    () =>
+      evaluateReportCompleteness({
+        period: 'semester',
+        semesterEntry,
+        semesterKey,
+      }),
+    [semesterEntry, semesterKey]
+  );
+
+  const handleTryPrint = () => {
+    if (!completeness.canPrint) {
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    window.print();
+  };
+
   const teacherSignName = useMemo(
     () =>
       resolveClassTeacherSignName({
@@ -46,7 +67,7 @@ export function TeacherSemesterInputPage({
 
   return (
     <div className="scroll-content" style={{ gap: 12 }}>
-      {/* Versi Cetak PDF Resmi dengan Tanda Tangan Kepala Sekolah */}
+      {/* Versi Cetak PDF Resmi dengan Tanda Tangan Kepala Sekolah + Guard Kelengkapan */}
       <SemesterPrintReport
         school={school}
         student={student}
@@ -54,6 +75,7 @@ export function TeacherSemesterInputPage({
         semesterEntry={semesterEntry}
         principalName={principalName}
         teacherSignName={teacherSignName}
+        completeness={completeness}
       />
 
       <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -89,7 +111,7 @@ export function TeacherSemesterInputPage({
           </div>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handleTryPrint}
             aria-label="Unduh atau cetak PDF rapor semester"
             style={{
               width: 44,
@@ -183,6 +205,13 @@ export function TeacherSemesterInputPage({
           onSave={onSaveSemesterReport}
         />
       </div>
+
+      {showPrintBlocked && (
+        <PrintBlockedAlertModal
+          completeness={completeness}
+          onClose={() => setShowPrintBlocked(false)}
+        />
+      )}
     </div>
   );
 }

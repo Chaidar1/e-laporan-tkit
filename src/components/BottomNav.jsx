@@ -1,0 +1,65 @@
+import React from 'react';
+import { AppIcon } from './Icons';
+import { useUDL } from '../context/UDLContext';
+
+export function BottomNav({ role, activeTab, onChangeTab, unreadCount = 0 }) {
+  const { t } = useUDL();
+
+  const items =
+    role === 'teacher'
+      ? [
+          { id: 'home', label: t.nav.home, icon: 'home' },
+          { id: 'messages', label: t.nav.messages, icon: 'message', badge: unreadCount },
+          { id: 'settings', label: t.nav.settings, icon: 'settings' },
+        ]
+      : [
+          { id: 'home', label: t.nav.home, icon: 'home' },
+          { id: 'report', label: t.nav.report, icon: 'report' },
+          { id: 'messages', label: t.nav.messages, icon: 'message', badge: unreadCount },
+          { id: 'profile', label: t.nav.profile, icon: 'profile' },
+        ];
+
+  return (
+    <nav aria-label="Menu utama" className="bottom-nav no-print">
+      {items.map((item) => {
+        const active = activeTab === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onChangeTab(item.id)}
+            aria-current={active ? 'page' : 'false'}
+            className={`nav-item ${active ? 'active' : ''}`}
+            style={{ position: 'relative' }}
+          >
+            <AppIcon name={item.icon} size={24} />
+            <span>{item.label}</span>
+            {item.badge > 0 && (
+              <span
+                aria-label={`${item.badge} pesan`}
+                style={{
+                  position: 'absolute',
+                  top: 6,
+                  right: '20%',
+                  minWidth: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  background: '#B91C1C',
+                  color: '#FFFFFF',
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 4px',
+                }}
+              >
+                {item.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

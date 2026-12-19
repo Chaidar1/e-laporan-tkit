@@ -1,0 +1,88 @@
+-- Skema PostgreSQL E-Laporan 7 Kebiasaan Anak Indonesia Hebat
+-- Idempotent: aman dijalankan berulang kali (CREATE ... IF NOT EXISTS).
+
+CREATE TABLE IF NOT EXISTS schools (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name TEXT NOT NULL,
+  npsn TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teachers (
+  id TEXT PRIMARY KEY,
+  school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'teacher' CHECK (role = 'teacher'),
+  class_group TEXT NOT NULL,
+  phone TEXT NOT NULL UNIQUE CHECK (phone ~ '^[0-9]+$'),
+  pin_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS students (
+  id TEXT PRIMARY KEY,
+  school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  initials TEXT NOT NULL DEFAULT '',
+  class_group TEXT NOT NULL,
+  parent_name TEXT NOT NULL,
+  phone TEXT NOT NULL UNIQUE CHECK (phone ~ '^[0-9]+$'),
+  pin_hash TEXT NOT NULL,
+  abg TEXT NOT NULL DEFAULT '#CFE2FF',
+  afg TEXT NOT NULL DEFAULT '#124A9C',
+  photo TEXT NOT NULL DEFAULT '',
+  attention BOOLEAN NOT NULL DEFAULT FALSE,
+  reminder_time TEXT NOT NULL DEFAULT '19:30',
+  reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_students_school_class ON students (school_id, class_group);
+
+CREATE TABLE IF NOT EXISTS day_reports (
+  student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  date DATE NOT NULL,
+  teacher_note TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS report_habits (
+  student_id TEXT NOT NULL,
+  date DATE NOT NULL,
+  habit_id TEXT NOT NULL CHECK (habit_id IN (
+    'bangun_pagi', 'beribadah', 'berolahraga', 'makan_sehat',
+    'gemar_belajar', 'bermasyarakat', 'tidur_cepat'
+  )),
+  level SMALLINT NOT NULL CHECK (level BETWEEN 1 AND 4),
+  note TEXT NOT NULL DEFAULT '',
+  photo TEXT NOT NULL DEFAULT '',
+  filled_by TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, date, habit_id),
+  FOREIGN KEY (student_id, date) REFERENCES day_reports (student_id, date) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  sender_role TEXT NOT NULL CHECK (sender_role IN ('teacher', 'parent')),
+  sender_name TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_student_created ON messages (student_id, created_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  role TEXT NOT NULL CHECK (role IN ('teacher', 'parent')),
+  user_id TEXT NOT NULL,
+  class_group TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions (expires_at);

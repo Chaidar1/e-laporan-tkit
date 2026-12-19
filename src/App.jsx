@@ -1,0 +1,623 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useUDL } from './context/UDLContext';
+import { toDateKey } from './data/habits';
+import {
+  api,
+  getCachedData,
+  getOfflineQueue,
+  getSavedSession,
+  pushOfflineQueue,
+  saveSession,
+  setCachedData,
+  setOfflineQueue,
+} from './services/api';
+import { BottomNav } from './components/BottomNav';
+import { UDLScreen } from './components/UDLModal';
+import { UDLGuideScreen } from './components/UDLGuideScreen';
+import { LoginPage } from './pages/LoginPage';
+import { ParentHomePage } from './pages/ParentHomePage';
+import { ParentReportPage } from './pages/ParentReportPage';
+import { TeacherHomePage } from './pages/TeacherHomePage';
+import { TeacherDailyInputPage } from './pages/TeacherDailyInputPage';
+import { MessagesPage } from './pages/MessagesPage';
+import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+
+const EMPTY_DATA = {
+  school: null,
+  teacherName: 'Guru',
+  students: [],
+  reports: {},
+  messages: [],
+};
+
+function normalizeBootstrap(data) {
+  return {
+    school: data.school || null,
+    teacherName: data.teacherName || 'Guru',
+    students: Array.isArray(data.students) ? data.students : [],
+    reports: data.reports || {},
+    messages: Array.isArray(data.messages) ? data.messages : [],
+  };
+}
+
+export function App() {
+  const { settings, speak } = useUDL();
+
+  const [session, setSession] = useState(() => getSavedSession());
+  const [boot, setBoot] = useState(() => {
+    const saved = getSavedSession();
+    const cached = getCachedData();
+    if (saved?.user?.id && cached?.ownerId === saved.user.id && cached.school) {
+      return {
+        school: cached.school,
+        teacherName: cached.teacherName || 'Guru',
+        students: cached.students || [],
+        reports: cached.reports || {},
+        messages: cached.messages || [],
+      };
+    }
+    return EMPTY_DATA;
+  });
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [activeTab, setActiveTab] = useState('home');
+  const [dateKey, setDateKey] = useState(() => toDateKey(new Date()));
+  const [inputStudentId, setInputStudentId] = useState(null);
+  const [messageStudentId, setMessageStudentId] = useState(null);
+  const [showUDL, setShowUDL] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [toast, setToast] = useState('');
+
+  const toastTimer = useRef(null);
+  const showToast = useCallback((message) => {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 3800);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    },
+    []
+  );
+
+  const expireSession = useCallback(() => {
+    saveSession(null);
+    setSession(null);
+    setBoot(EMPTY_DATA);
+    setInputStudentId(null);
+    setMessageStudentId(null);
+    setActiveTab('home');
+    setAuthNotice('Sesi Anda telah berakhir. Silakan masuk kembali.');
+  }, []);
+
+  // Muat data dari server setiap kali sesi/token berubah
+  useEffect(() => {
+    if (!session?.token) return undefined;
+    let cancelled = false;
+
+    (async () => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const data = await api.bootstrap(session.token);
+        if (cancelled) return;
+        const next = normalizeBootstrap(data);
+        setBoot(next);
+        setCachedData({ ownerId: session.user.id, ...next });
+      } catch (err) {
+        if (cancelled) return;
+        if (err.status === 401) {
+          expireSession();
+          return;
+        }
+        const cached = getCachedData();
+        if (cached && cached.ownerId === session.user.id && cached.school) {
+          setBoot({
+            school: cached.school,
+            teacherName: cached.teacherName || 'Guru',
+            students: cached.students || [],
+            reports: cached.reports || {},
+            messages: cached.messages || [],
+          });
+          showToast('Mode offline: menampilkan data terakhir yang tersimpan.');
+        } else {
+          setLoadError(err.message || 'Gagal memuat data dari server.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.token, session?.user?.id, expireSession, showToast]);
+
+  // Simpan cache lokal setiap data berubah (untuk mode offline)
+  useEffect(() => {
+    if (!session?.user?.id || !boot.school) return;
+    setCachedData({ ownerId: session.user.id, ...boot });
+  }, [boot, session?.user?.id]);
+
+  // Status online/offline
+  useEffect(() => {
+    const handleOnline = () => {
+      setOnline(true);
+      showToast('Kembali online.');
+    };
+    const handleOffline = () => {
+      setOnline(false);
+      showToast('Anda sedang offline. Perubahan akan disimpan di perangkat.');
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [showToast]);
+
+  // Sinkronisasi antrean offline saat online kembali
+  useEffect(() => {
+    if (!online || !session?.token || !session?.user?.id || !boot.school) return undefined;
+    const uid = session.user.id;
+    const pending = getOfflineQueue().filter((item) => item.ownerId === uid);
+    if (pending.length === 0) return undefined;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const payload = pending.map(({ ownerId: _ownerId, ...rest }) => rest);
+        await api.syncBatch(session.token, payload);
+        if (cancelled) return;
+        setOfflineQueue(getOfflineQueue().filter((item) => item.ownerId !== uid));
+        showToast(`${payload.length} perubahan offline berhasil disinkronkan.`);
+        const data = await api.bootstrap(session.token);
+        if (cancelled) return;
+        const next = normalizeBootstrap(data);
+        setBoot(next);
+        setCachedData({ ownerId: uid, ...next });
+      } catch (err) {
+        if (cancelled) return;
+        if (err.status === 401) expireSession();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [online, session?.token, session?.user?.id, boot.school, expireSession, showToast]);
+
+  // Baca nyaring otomatis (opsi UDL)
+  useEffect(() => {
+    if (!settings.autoRead || !session?.user?.id || !boot.school) return;
+    if (showUDL) {
+      speak('Tampilan dan aksesibilitas. Atur sesuai kebutuhan Anda.');
+      return;
+    }
+    if (showGuide) {
+      speak('Prinsip UDL pada E-Laporan dan 7 Kebiasaan Anak Indonesia Hebat.');
+      return;
+    }
+    const user = session.user;
+    if (user.role === 'teacher' && inputStudentId) {
+      speak('Laporan harian anak.');
+      return;
+    }
+    if (activeTab === 'home') {
+      if (user.role === 'teacher') {
+        speak(`Beranda guru. ${boot.teacherName}. ${boot.students.length} anak di kelas.`);
+      } else {
+        const child = boot.students[0];
+        speak(`Beranda wali murid. ${user.name}. ${child ? child.name : ''}.`);
+      }
+    } else if (activeTab === 'report') {
+      speak('Laporan pekan ini.');
+    } else if (activeTab === 'messages') {
+      speak('Pesan.');
+    } else {
+      speak('Profil dan pengaturan.');
+    }
+  }, [
+    settings.autoRead,
+    activeTab,
+    inputStudentId,
+    showUDL,
+    showGuide,
+    session?.token,
+    session?.user?.id,
+    boot.school,
+    boot.teacherName,
+    boot.students,
+    speak,
+  ]);
+
+  const handleLogin = async (payload) => {
+    const result = await api.login(payload);
+    saveSession(result);
+    setAuthNotice('');
+    setLoadError('');
+    setActiveTab('home');
+    setInputStudentId(null);
+    setMessageStudentId(null);
+    setBoot(EMPTY_DATA);
+    setSession(result);
+  };
+
+  const handleLogout = async () => {
+    const token = session?.token;
+    if (token) {
+      try {
+        await api.logout(token);
+      } catch {
+        // tetap keluar secara lokal walau server tidak terjangkau
+      }
+    }
+    saveSession(null);
+    setOfflineQueue([]);
+    setSession(null);
+    setBoot(EMPTY_DATA);
+    setInputStudentId(null);
+    setMessageStudentId(null);
+    setShowUDL(false);
+    setShowGuide(false);
+    setActiveTab('home');
+    setAuthNotice('');
+  };
+
+  const updateStudentLocal = (student) => {
+    if (!student?.id) return;
+    setBoot((prev) => ({
+      ...prev,
+      students: prev.students.map((s) => (s.id === student.id ? { ...s, ...student } : s)),
+    }));
+  };
+
+  const applyLocalDayEntry = (item) => {
+    setBoot((prev) => {
+      const studentReports = { ...(prev.reports[item.studentId] || {}) };
+      const existing = studentReports[item.date] || {
+        habits: {},
+        teacherNote: '',
+        updatedAt: new Date().toISOString(),
+      };
+      const habits = { ...(existing.habits || {}) };
+      const nowIso = new Date().toISOString();
+
+      if (item.habitId) {
+        if (item.level > 0) {
+          habits[item.habitId] = {
+            level: item.level,
+            note: item.note || '',
+            photo: item.photo || '',
+            filledBy: item.filledBy || prev.teacherName,
+            updatedAt: nowIso,
+          };
+        } else {
+          delete habits[item.habitId];
+        }
+      }
+
+      const teacherNote =
+        session?.user?.role === 'teacher' && typeof item.teacherNote === 'string'
+          ? item.teacherNote
+          : existing.teacherNote;
+
+      studentReports[item.date] = { ...existing, habits, teacherNote, updatedAt: nowIso };
+      return { ...prev, reports: { ...prev.reports, [item.studentId]: studentReports } };
+    });
+  };
+
+  const handleSaveHabit = async (item) => {
+    if (!session?.token) return;
+    const payload = { ...item, filledBy: session.user.name };
+    applyLocalDayEntry(payload);
+
+    try {
+      const result = await api.saveReport(session.token, payload);
+      if (result.dayEntry) {
+        setBoot((prev) => ({
+          ...prev,
+          reports: {
+            ...prev.reports,
+            [payload.studentId]: {
+              ...(prev.reports[payload.studentId] || {}),
+              [payload.date]: result.dayEntry,
+            },
+          },
+        }));
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        expireSession();
+        return;
+      }
+      if (err.status) {
+        showToast(err.message || 'Gagal menyimpan data. Perubahan dibatalkan.');
+        try {
+          const data = await api.bootstrap(session.token);
+          setBoot(normalizeBootstrap(data));
+        } catch {
+          // abaikan; data lokal akan dimuat ulang saat muat berikutnya
+        }
+        return;
+      }
+      // Gangguan jaringan: simpan ke antrean offline
+      pushOfflineQueue({ ownerId: session.user.id, ...payload });
+      showToast('Koneksi terputus. Perubahan disimpan di perangkat dan akan disinkronkan otomatis.');
+    }
+  };
+
+  const handleUploadStudentPhoto = async (studentId, photo) => {
+    if (!session?.token) return;
+    try {
+      const result = await api.updateStudent(session.token, studentId, { photo });
+      if (result.student) updateStudentLocal(result.student);
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      else showToast(err.message || 'Gagal menyimpan foto.');
+    }
+  };
+
+  const handleUpdateReminder = async (studentId, patch) => {
+    if (!session?.token) return;
+    try {
+      const result = await api.updateStudent(session.token, studentId, patch);
+      if (result.student) updateStudentLocal(result.student);
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      else showToast(err.message || 'Gagal menyimpan pengaturan pengingat.');
+    }
+  };
+
+  const handleSendMessage = async (payload) => {
+    if (!session?.token) return false;
+    try {
+      const result = await api.sendMessage(session.token, payload);
+      if (result.message) {
+        setBoot((prev) => ({ ...prev, messages: [...prev.messages, result.message] }));
+      }
+      return true;
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      else showToast(err.message || 'Gagal mengirim pesan.');
+      return false;
+    }
+  };
+
+  const handleOpenUDL = () => setShowUDL(true);
+  const handleOpenGuide = () => setShowGuide(true);
+
+  // -------------------------------------------------------------------------
+  // Render
+  // -------------------------------------------------------------------------
+
+  let content;
+
+  if (showUDL) {
+    content = <UDLScreen onBack={() => setShowUDL(false)} />;
+  } else if (showGuide) {
+    content = <UDLGuideScreen onBack={() => setShowGuide(false)} />;
+  } else if (!session?.token) {
+    content = (
+      <>
+        {authNotice && (
+          <div
+            role="alert"
+            style={{
+              margin: '12px 20px 0',
+              padding: '10px 14px',
+              borderRadius: 12,
+              background: '#FEE2E2',
+              border: '2px solid #DC2626',
+              color: '#991B1B',
+              fontSize: '0.875rem',
+              fontWeight: 700,
+            }}
+          >
+            {authNotice}
+          </div>
+        )}
+        <LoginPage onLogin={handleLogin} onOpenUDL={handleOpenUDL} />
+      </>
+    );
+  } else if (!boot.school) {
+    content = (
+      <div
+        className="scroll-content"
+        style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 16 }}
+      >
+        {loadError ? (
+          <>
+            <div role="alert" style={{ fontSize: '1rem', fontWeight: 700, color: '#991B1B' }}>
+              {loadError}
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn-secondary" onClick={handleLogout}>
+                Keluar
+              </button>
+              <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
+                Coba lagi
+              </button>
+            </div>
+          </>
+        ) : (
+          <div role="status" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+            Memuat data...
+          </div>
+        )}
+      </div>
+    );
+  } else {
+    const user = session.user;
+    const role = user.role;
+    const student = boot.students[0];
+
+    if (role === 'teacher' && inputStudentId) {
+      const targetStudent = boot.students.find((s) => s.id === inputStudentId);
+      content = targetStudent ? (
+        <TeacherDailyInputPage
+          user={user}
+          student={targetStudent}
+          reports={boot.reports}
+          dateKey={dateKey}
+          onBack={() => setInputStudentId(null)}
+          onSaveHabit={handleSaveHabit}
+          isOnline={online}
+        />
+      ) : (
+        <div className="scroll-content">
+          <div className="card-surface" style={{ padding: 16 }}>
+            Data anak tidak ditemukan.
+            <button type="button" className="btn-primary" onClick={() => setInputStudentId(null)} style={{ marginTop: 12 }}>
+              Kembali
+            </button>
+          </div>
+        </div>
+      );
+    } else {
+      let page;
+      if (role === 'parent') {
+        if (activeTab === 'report') {
+          page = <ParentReportPage student={student} teacherName={boot.teacherName} reports={boot.reports} dateKey={dateKey} />;
+        } else if (activeTab === 'messages') {
+          page = (
+            <MessagesPage
+              user={user}
+              students={boot.students}
+              messages={boot.messages}
+              selectedStudentId={student?.id}
+              onSelectStudent={() => {}}
+              onSendMessage={handleSendMessage}
+            />
+          );
+        } else if (activeTab === 'profile') {
+          page = (
+            <ProfileSettingsPage
+              user={user}
+              school={boot.school}
+              student={student}
+              onUpdateReminder={handleUpdateReminder}
+              onOpenUDL={handleOpenUDL}
+              onOpenGuide={handleOpenGuide}
+              onLogout={handleLogout}
+            />
+          );
+        } else {
+          page = student ? (
+            <ParentHomePage
+              user={user}
+              student={student}
+              teacherName={boot.teacherName}
+              reports={boot.reports}
+              dateKey={dateKey}
+              onChangeDate={setDateKey}
+              onSaveHabit={handleSaveHabit}
+              onUploadStudentPhoto={handleUploadStudentPhoto}
+              onOpenMessages={() => setActiveTab('messages')}
+            />
+          ) : (
+            <div className="scroll-content">
+              <div className="card-surface" style={{ padding: 16 }}>
+                Data anak belum tersedia.
+              </div>
+            </div>
+          );
+        }
+      } else if (activeTab === 'messages') {
+        page = (
+          <MessagesPage
+            user={user}
+            students={boot.students}
+            messages={boot.messages}
+            selectedStudentId={messageStudentId || student?.id}
+            onSelectStudent={setMessageStudentId}
+            onSendMessage={handleSendMessage}
+          />
+        );
+      } else if (activeTab === 'settings') {
+        page = (
+          <ProfileSettingsPage
+            user={user}
+            school={boot.school}
+            onOpenUDL={handleOpenUDL}
+            onOpenGuide={handleOpenGuide}
+            onLogout={handleLogout}
+          />
+        );
+      } else {
+        page = (
+          <TeacherHomePage
+            user={user}
+            students={boot.students}
+            reports={boot.reports}
+            dateKey={dateKey}
+            onChangeDate={setDateKey}
+            onSelectStudentForInput={setInputStudentId}
+          />
+        );
+      }
+
+      content = (
+        <>
+          {!online && (
+            <div
+              role="status"
+              style={{
+                margin: '10px 20px 0',
+                padding: '8px 12px',
+                borderRadius: 12,
+                background: 'var(--bg-amber)',
+                color: 'var(--text-amber)',
+                fontSize: '0.8125rem',
+                fontWeight: 800,
+                textAlign: 'center',
+              }}
+            >
+              Mode offline · perubahan akan disinkronkan saat online
+            </div>
+          )}
+          {page}
+          <BottomNav role={role} activeTab={activeTab} onChangeTab={setActiveTab} unreadCount={0} />
+        </>
+      );
+    }
+  }
+
+  return (
+    <div className="app-viewport">
+      <div className="app-shell">
+        {content}
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              position: 'fixed',
+              bottom: 92,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 80,
+              width: 'calc(100% - 40px)',
+              maxWidth: 420,
+              background: '#1F2937',
+              color: '#FFFFFF',
+              padding: '10px 14px',
+              borderRadius: 14,
+              fontSize: '0.875rem',
+              fontWeight: 700,
+              textAlign: 'center',
+              boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+            }}
+          >
+            {toast}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

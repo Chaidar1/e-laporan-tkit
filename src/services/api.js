@@ -1,0 +1,113 @@
+const SESSION_KEY = 'erapor_session_v1';
+const CACHE_KEY = 'erapor_data_cache_v1';
+const QUEUE_KEY = 'erapor_offline_queue_v1';
+
+export function getSavedSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(session) {
+  try {
+    if (session) {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } else {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(CACHE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getCachedData() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedData(data) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore
+  }
+}
+
+export function getOfflineQueue() {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pushOfflineQueue(item) {
+  try {
+    const q = getOfflineQueue();
+    q.push(item);
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+  } catch {
+    // ignore
+  }
+}
+
+export function setOfflineQueue(items) {
+  try {
+    if (!items || items.length === 0) {
+      localStorage.removeItem(QUEUE_KEY);
+    } else {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearOfflineQueue() {
+  try {
+    localStorage.removeItem(QUEUE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+async function request(path, options = {}, token = '') {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || 'Terjadi kesalahan koneksi.');
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export const api = {
+  login: (payload) => request('/api/login', { method: 'POST', body: JSON.stringify(payload) }),
+  logout: (token) => request('/api/logout', { method: 'POST', body: '{}' }, token),
+  bootstrap: (token) => request('/api/bootstrap', { method: 'GET' }, token),
+  saveReport: (token, payload) =>
+    request('/api/reports', { method: 'POST', body: JSON.stringify(payload) }, token),
+  syncBatch: (token, items) =>
+    request('/api/reports/batch', { method: 'POST', body: JSON.stringify({ items }) }, token),
+  sendMessage: (token, payload) =>
+    request('/api/messages', { method: 'POST', body: JSON.stringify(payload) }, token),
+  addStudent: (token, payload) =>
+    request('/api/students', { method: 'POST', body: JSON.stringify(payload) }, token),
+  updateStudent: (token, id, payload) =>
+    request(`/api/students/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token),
+};

@@ -1,0 +1,448 @@
+import React, { useEffect, useState } from 'react';
+import { HABITS, LEVELS, PRAISE_TEMPLATES, formatShortDateId } from '../data/habits';
+import { AppIcon, LevelBars } from '../components/Icons';
+import { useUDL } from '../context/UDLContext';
+
+export function TeacherDailyInputPage({
+  user,
+  student,
+  reports,
+  dateKey,
+  onBack,
+  onSaveHabit,
+  isOnline,
+}) {
+  const { settings, speak, t } = useUDL();
+  const dayData = reports[student.id]?.[dateKey] || { habits: {}, teacherNote: '' };
+
+  // Start at first unfilled habit (or step 0 if all filled)
+  const [stepIdx, setStepIdx] = useState(() => {
+    const firstEmpty = HABITS.findIndex((h) => !(dayData.habits?.[h.id]?.level > 0));
+    return firstEmpty >= 0 ? firstEmpty : 0;
+  });
+
+  const habit = HABITS[stepIdx];
+  const currentEntry = dayData.habits?.[habit.id] || {};
+  const [level, setLevel] = useState(currentEntry.level || 0);
+  const [note, setNote] = useState(currentEntry.note || '');
+  const [photo, setPhoto] = useState(currentEntry.photo || '');
+  const [generalNote, setGeneralNote] = useState(dayData.teacherNote || '');
+  const [showPraise, setShowPraise] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [saveState, setSaveState] = useState('saved'); // 'saved' | 'saving'
+
+  useEffect(() => {
+    const e = dayData.habits?.[habit.id] || {};
+    setLevel(e.level || 0);
+    setNote(e.note || '');
+    setPhoto(e.photo || '');
+    setShowPraise(false);
+  }, [stepIdx, habit.id, student.id, dateKey]);
+
+  const firstName = student.name.split(' ')[0];
+  const habitName = settings.language === 'su' ? habit.nameSu : habit.name;
+  const questionText = settings.language === 'su' ? habit.questionSu(firstName) : habit.question(firstName);
+
+  const persistCurrent = async (nextLvl = level, nextNote = note, nextPhoto = photo, nextGen = generalNote) => {
+    setSaveState('saving');
+    await onSaveHabit({
+      studentId: student.id,
+      date: dateKey,
+      habitId: habit.id,
+      level: nextLvl,
+      note: nextNote,
+      photo: nextPhoto,
+      teacherNote: nextGen,
+      filledBy: user.name,
+    });
+    setSaveState('saved');
+  };
+
+  const handleSelectLevel = async (lvl) => {
+    setLevel(lvl);
+    await persistCurrent(lvl, note, photo, generalNote);
+  };
+
+  const handleVoice = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      speak('Maaf, fitur suara belum didukung di peramban ini. Silakan ketik catatan.');
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = 'id-ID';
+    rec.onstart = () => setListening(true);
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    rec.onresult = async (e) => {
+      const text = e.results?.[0]?.[0]?.transcript || '';
+      if (text) {
+        const merged = note ? `${note} ${text}` : text;
+        setNote(merged);
+        await persistCurrent(level, merged, photo, generalNote);
+      }
+    };
+    rec.start();
+  };
+
+  const handlePhotoSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = String(reader.result || '');
+      setPhoto(dataUrl);
+      await persistCurrent(level, note, dataUrl, generalNote);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleNext = async () => {
+    await persistCurrent(level, note, photo, generalNote);
+    if (stepIdx < 6) {
+      setStepIdx((i) => i + 1);
+    } else {
+      onBack();
+    }
+  };
+
+  const handlePrev = async () => {
+    await persistCurrent(level, note, photo, generalNote);
+    if (stepIdx > 0) {
+      setStepIdx((i) => i - 1);
+    } else {
+      onBack();
+    }
+  };
+
+  return (
+    <div className="scroll-content" style={{ gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 48 }}>
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Kembali ke daftar anak"
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            border: '2px solid var(--primary)',
+            background: 'var(--bg-card)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flex: 'none',
+            cursor: 'pointer',
+            color: 'var(--primary-deep)',
+          }}
+        >
+          <AppIcon name="back" size={24} strokeWidth={2.5} />
+        </button>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <h1 style={{ margin: 0, fontSize: '1.25rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
+            {t.dailyReportTitle}
+          </h1>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+            {student.name} · {student.classGroup} · {formatShortDateId(dateKey)}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center', height: 18 }}>
+          {HABITS.map((h, i) => {
+            const isCurrent = i === stepIdx;
+            const isDone = (dayData.habits?.[h.id]?.level || 0) > 0;
+            return (
+              <button
+                key={h.id}
+                type="button"
+                aria-label={`Langkah ${i + 1}: ${h.name}`}
+                onClick={() => setStepIdx(i)}
+                style={{
+                  flex: 1,
+                  height: isCurrent ? 16 : 10,
+                  padding: 0,
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  background: isCurrent ? '#FFD35C' : isDone ? 'var(--primary)' : '#FFFFFF',
+                  border: isCurrent
+                    ? '2px solid #5C3300'
+                    : isDone
+                    ? '2px solid var(--primary)'
+                    : '2px solid #9CA3AF',
+                }}
+              />
+            );
+          })}
+        </div>
+        <div style={{ fontSize: '0.875rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+          {t.habitStep(stepIdx + 1, 7, habitName)}
+        </div>
+      </div>
+
+      <div
+        style={{
+          background: settings.theme === 'contrast' ? '#000000' : habit.bg,
+          border: settings.theme === 'contrast' ? '2px solid #FFFFFF' : '0',
+          borderRadius: 20,
+          padding: 14,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div
+            style={{
+              width: 60,
+              height: 60,
+              borderRadius: 30,
+              background: '#FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flex: 'none',
+            }}
+          >
+            <AppIcon name={habit.icon} size={34} color={habit.fg} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: '1.375rem',
+                lineHeight: 1.2,
+                fontWeight: 800,
+                color: settings.theme === 'contrast' ? '#FFFF00' : habit.titleColor,
+              }}
+            >
+              {habitName}
+            </h2>
+            <div
+              style={{
+                fontSize: '0.9375rem',
+                lineHeight: 1.35,
+                color: settings.theme === 'contrast' ? '#FFFFFF' : '#1F2937',
+              }}
+            >
+              {questionText}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => speak(`${habitName}. ${questionText}`)}
+          style={{
+            alignSelf: 'flex-start',
+            minHeight: 44,
+            padding: '0 14px',
+            borderRadius: 22,
+            border: `2px solid ${habit.fg}`,
+            background: '#FFFFFF',
+            color: habit.titleColor,
+            fontSize: '0.875rem',
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            cursor: 'pointer',
+          }}
+        >
+          <AppIcon name="speakerShort" size={20} color={habit.titleColor} />
+          {t.readQuestion}
+        </button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+        {LEVELS.slice(1).map((opt) => {
+          const sel = level === opt.level;
+          return (
+            <button
+              key={opt.level}
+              type="button"
+              aria-pressed={sel}
+              onClick={() => handleSelectLevel(opt.level)}
+              style={{
+                minHeight: 92,
+                borderRadius: 18,
+                padding: 12,
+                textAlign: 'left',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                cursor: 'pointer',
+                color: 'var(--text-main)',
+                border: `${sel ? '3px' : '2px'} solid ${sel ? 'var(--primary)' : 'var(--border-input)'}`,
+                background: sel ? 'var(--bg-mint)' : 'var(--bg-card)',
+              }}
+            >
+              <div style={{ width: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                <LevelBars level={opt.level} activeColor={settings.theme === 'contrast' ? '#FFFF00' : habit.fg} height={22} width={7} />
+                {sel && (
+                  <span
+                    style={{
+                      width: 26,
+                      height: 26,
+                      borderRadius: 13,
+                      background: 'var(--primary)',
+                      color: 'var(--primary-text)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <AppIcon name="check" size={16} strokeWidth={3} />
+                  </span>
+                )}
+              </div>
+              <div>
+                <div style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>
+                  {settings.language === 'su' ? opt.labelSu : opt.label}
+                </div>
+                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{opt.code}</div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <label htmlFor="catatan" style={{ fontSize: '0.9375rem', fontWeight: 800 }}>
+          {t.noteForParent} <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>{t.optional}</span>
+        </label>
+        <textarea
+          id="catatan"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onBlur={() => persistCurrent(level, note, photo, generalNote)}
+          placeholder="Contoh: Afnan bertanya tentang hewan di buku cerita."
+          style={{
+            height: 64,
+            border: '2px solid var(--border-input)',
+            borderRadius: 14,
+            padding: '10px 12px',
+            fontSize: '0.9375rem',
+            lineHeight: 1.35,
+            resize: 'none',
+            background: 'var(--bg-card)',
+            color: 'var(--text-main)',
+          }}
+        />
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" onClick={handleVoice} className="btn-pill-outline" style={{ flex: 1, borderRadius: 14, minHeight: 48 }}>
+            <AppIcon name="mic" size={20} color={listening ? '#DC2626' : 'currentColor'} />
+            <span>{listening ? 'Bicara...' : t.speakBtn}</span>
+          </button>
+          <label className="btn-pill-outline" style={{ flex: 1, borderRadius: 14, minHeight: 48 }}>
+            <AppIcon name="camera" size={20} />
+            <span>{t.photoBtn}</span>
+            <input type="file" accept="image/*" onChange={handlePhotoSelect} style={{ display: 'none' }} />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowPraise((v) => !v)}
+            className="btn-pill-outline"
+            style={{ flex: 1, borderRadius: 14, minHeight: 48 }}
+          >
+            <AppIcon name="star" size={20} />
+            <span>{t.praiseBtn}</span>
+          </button>
+        </div>
+
+        {showPraise && (
+          <div className="card-surface" style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+              Pilih kalimat pujian apresiatif:
+            </div>
+            {PRAISE_TEMPLATES.map((p, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={async () => {
+                  const next = note ? `${note} ${p}` : p;
+                  setNote(next);
+                  setShowPraise(false);
+                  await persistCurrent(level, next, photo, generalNote);
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  border: '1px solid var(--border-card)',
+                  background: 'var(--bg-mint)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.875rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {photo && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <img src={photo} alt="Foto kegiatan" style={{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover' }} />
+            <button
+              type="button"
+              onClick={async () => {
+                setPhoto('');
+                await persistCurrent(level, note, '', generalNote);
+              }}
+              className="btn-pill-outline"
+            >
+              Hapus foto
+            </button>
+          </div>
+        )}
+
+        {stepIdx === 6 && (
+          <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label htmlFor="general-note" style={{ fontSize: '0.875rem', fontWeight: 800 }}>
+              Pesan rangkuman hari ini untuk {student.parentName}
+            </label>
+            <input
+              id="general-note"
+              type="text"
+              value={generalNote}
+              onChange={(e) => setGeneralNote(e.target.value)}
+              onBlur={() => persistCurrent(level, note, photo, generalNote)}
+              placeholder={`Contoh: ${firstName} semangat belajar dan mau berbagi mainan hari ini.`}
+              style={{
+                height: 48,
+                borderRadius: 12,
+                border: '2px solid var(--border-input)',
+                padding: '0 12px',
+                fontSize: '0.9375rem',
+                background: 'var(--bg-card)',
+                color: 'var(--text-main)',
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button type="button" onClick={handlePrev} className="btn-secondary" style={{ flex: 1 }}>
+            {t.prevBtn}
+          </button>
+          <button type="button" onClick={handleNext} className="btn-primary" style={{ flex: 1.4 }}>
+            {stepIdx < 6 ? t.saveNextBtn : t.saveFinishBtn}
+          </button>
+        </div>
+        <div style={{ textAlign: 'center', fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+          {saveState === 'saving'
+            ? 'Menyimpan...'
+            : isOnline
+            ? t.autoSaveInfo
+            : 'Mode offline · tersimpan di perangkat, akan disinkronkan otomatis'}
+        </div>
+      </div>
+    </div>
+  );
+}

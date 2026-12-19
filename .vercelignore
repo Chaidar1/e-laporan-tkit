@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.deploy
+.vercel
+node_modules
+dist
+logs
+/data
+*.log

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { HABITS, formatShortDateId } from '../data/habits';
+import { HABITS, formatShortDateId, getHabitSourceEntry } from '../data/habits';
 import { AppIcon } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
@@ -10,9 +10,14 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
   const studentSummaries = useMemo(() => {
     return students.map((s) => {
       const dayData = reports[s.id]?.[dateKey]?.habits || {};
-      const filled = HABITS.filter((h) => (dayData[h.id]?.level || 0) > 0).length;
-      const statusType = filled === 7 ? 'complete' : filled > 0 ? 'partial' : 'none';
-      return { student: s, filled, statusType };
+      const teacherFilled = HABITS.filter(
+        (h) => (getHabitSourceEntry(dayData, h.id, 'teacher')?.level || 0) > 0
+      ).length;
+      const parentFilled = HABITS.filter(
+        (h) => (getHabitSourceEntry(dayData, h.id, 'parent')?.level || 0) > 0
+      ).length;
+      const statusType = teacherFilled === 7 ? 'complete' : teacherFilled > 0 ? 'partial' : 'none';
+      return { student: s, teacherFilled, parentFilled, statusType };
     });
   }, [students, reports, dateKey]);
 
@@ -136,7 +141,7 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {filteredList.map(({ student: s, filled, statusType }) => {
+        {filteredList.map(({ student: s, teacherFilled, parentFilled, statusType }) => {
           const badge =
             statusType === 'complete'
               ? { label: t.statusComplete, icon: 'check', bg: '#CDEBD6', fg: '#0B4F2F' }
@@ -187,8 +192,9 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>{s.name}</div>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-                  {filled} dari 7 kebiasaan{s.attention ? ' · Perlu perhatian' : ''}
+                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  Sekolah: {teacherFilled}/7 · Rumah: {parentFilled}/7
+                  {s.attention ? ' · Perlu perhatian' : ''}
                 </div>
               </div>
               <div

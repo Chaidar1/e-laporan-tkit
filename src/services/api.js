@@ -1,6 +1,6 @@
 const SESSION_KEY = 'erapor_session_v1';
-const CACHE_KEY = 'erapor_data_cache_v1';
-const QUEUE_KEY = 'erapor_offline_queue_v1';
+const CACHE_KEY = 'erapor_data_cache_v2';
+const QUEUE_KEY = 'erapor_offline_queue_v2';
 
 export function getSavedSession() {
   try {

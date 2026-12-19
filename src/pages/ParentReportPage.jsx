@@ -1,12 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import logoImg from '../assets/logo.png';
-import { HABITS, LEVELS, formatShortDateId, getWeekDates, toDateKey } from '../data/habits';
+import {
+  HABITS,
+  LEVELS,
+  formatShortDateId,
+  getHabitSourceEntry,
+  getWeekDates,
+  toDateKey,
+} from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
 export function ParentReportPage({ student, teacherName, reports, dateKey }) {
   const { settings, speak, t } = useUDL();
   const [period, setPeriod] = useState('weekly'); // 'daily' | 'weekly' | 'monthly'
+  const [reportSource, setReportSource] = useState('teacher'); // 'teacher' | 'parent'
   const [selectedDay, setSelectedDay] = useState(dateKey);
 
   const studentReports = reports[student.id] || {};
@@ -40,7 +48,7 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
     return { background: '#FFFFFF', border: `2px solid ${color}`, title: t.habitStatus.empty };
   };
 
-  // Monthly / 30-day aggregation
+  // Monthly / 30-day aggregation per selected source
   const monthlyStats = useMemo(() => {
     const entries = Object.entries(studentReports);
     return HABITS.map((h) => {
@@ -48,7 +56,7 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
       let count = 0;
       let bsbCount = 0;
       for (const [, rep] of entries) {
-        const lvl = rep?.habits?.[h.id]?.level || 0;
+        const lvl = getHabitSourceEntry(rep?.habits, h.id, reportSource)?.level || 0;
         if (lvl > 0) {
           sum += lvl;
           count += 1;
@@ -59,7 +67,7 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
       const pct = Math.round((avg / 4) * 100);
       return { habit: h, count, bsbCount, avg, pct };
     });
-  }, [studentReports]);
+  }, [studentReports, reportSource]);
 
   const dailyEntry = studentReports[selectedDay] || { habits: {}, teacherNote: '' };
 
@@ -148,6 +156,46 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
           );
         })}
       </div>
+
+      {(period === 'weekly' || period === 'monthly') && (
+        <div
+          className="no-print"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}
+        >
+          <button
+            type="button"
+            aria-pressed={reportSource === 'teacher'}
+            onClick={() => setReportSource('teacher')}
+            className="btn-pill-outline"
+            style={{
+              minHeight: 42,
+              borderRadius: 12,
+              background: reportSource === 'teacher' ? 'var(--bg-mint)' : 'var(--bg-card)',
+              borderWidth: reportSource === 'teacher' ? 3 : 2,
+              color: reportSource === 'teacher' ? 'var(--primary-deep)' : 'var(--text-main)',
+            }}
+          >
+            <AppIcon name="gradCap" size={18} />
+            <span>Dari Sekolah (Guru)</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={reportSource === 'parent'}
+            onClick={() => setReportSource('parent')}
+            className="btn-pill-outline"
+            style={{
+              minHeight: 42,
+              borderRadius: 12,
+              background: reportSource === 'parent' ? 'var(--bg-mint)' : 'var(--bg-card)',
+              borderWidth: reportSource === 'parent' ? 3 : 2,
+              color: reportSource === 'parent' ? 'var(--primary-deep)' : 'var(--text-main)',
+            }}
+          >
+            <AppIcon name="home" size={18} />
+            <span>Catatan Rumah (Wali)</span>
+          </button>
+        </div>
+      )}
 
       {period === 'weekly' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -240,18 +288,21 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
                 </div>
                 <div style={{ display: 'flex', gap: 4, width: 164, flex: 'none' }}>
                   {weekDays.map((wd) => {
-                    const lvl = studentReports[wd.dateKey]?.habits?.[h.id]?.level || 0;
+                    const lvl =
+                      getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, reportSource)
+                        ?.level || 0;
                     const st = getDotStyle(lvl, wd.dateKey, h.fg);
+                    const srcLabel = reportSource === 'teacher' ? 'Sekolah' : 'Rumah';
                     return (
                       <button
                         key={wd.dateKey}
                         type="button"
                         onClick={() => {
                           setSelectedDay(wd.dateKey);
-                          speak(`${h.name}, ${formatShortDateId(wd.dateKey)}: ${st.title}`);
+                          speak(`${h.name} di ${srcLabel}, ${formatShortDateId(wd.dateKey)}: ${st.title}`);
                         }}
-                        aria-label={`${h.name} ${formatShortDateId(wd.dateKey)}: ${st.title}`}
-                        title={`${formatShortDateId(wd.dateKey)}: ${st.title}`}
+                        aria-label={`${h.name} (${srcLabel}) ${formatShortDateId(wd.dateKey)}: ${st.title}`}
+                        title={`${srcLabel} · ${formatShortDateId(wd.dateKey)}: ${st.title}`}
                         style={{
                           width: 20,
                           height: 20,
@@ -300,21 +351,21 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
             })}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {HABITS.map((h) => {
-              const entry = dailyEntry.habits?.[h.id];
-              const pEntry = entry?.parent;
-              const tEntry = entry?.teacher;
+              const pEntry = getHabitSourceEntry(dailyEntry.habits, h.id, 'parent');
+              const tEntry = getHabitSourceEntry(dailyEntry.habits, h.id, 'teacher');
               const pLvl = pEntry?.level || 0;
               const tLvl = tEntry?.level || 0;
               const pObj = LEVELS[pLvl] || LEVELS[0];
               const tObj = LEVELS[tLvl] || LEVELS[0];
-              const lvl = tLvl || pLvl;
+              const isDiff = pLvl > 0 && tLvl > 0 && Math.abs(pLvl - tLvl) >= 2;
+
               return (
                 <div
                   key={h.id}
                   className="card-surface"
-                  style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
+                  style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div
@@ -335,18 +386,60 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
                       <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>
                         {settings.language === 'su' ? h.nameSu : h.name}
                       </div>
-                      <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
-                        <span>
-                          <strong>Rumah:</strong> {pLvl > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
+                      {isDiff && (
+                        <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#B45309' }}>
+                          Berbeda di rumah & sekolah · yuk diskusikan bersama guru
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                    <div
+                      style={{
+                        background: 'var(--bg-subtle)',
+                        borderRadius: 12,
+                        padding: 10,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 800 }}>
+                          <AppIcon name="home" size={14} />
+                          Rumah
                         </span>
-                        <br />
-                        <span>
-                          <strong>Sekolah:</strong> {tLvl > 0 ? `${tObj.label} (${tObj.code})` : 'Belum diisi'}
-                        </span>
+                        <LevelBars level={pLvl} activeColor={h.fg} height={16} width={5} />
+                      </div>
+                      <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>
+                        {pLvl > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
                       </div>
                     </div>
-                    <LevelBars level={lvl} activeColor={h.fg} />
+
+                    <div
+                      style={{
+                        background: 'var(--bg-mint)',
+                        borderRadius: 12,
+                        padding: 10,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 800 }}>
+                          <AppIcon name="gradCap" size={14} />
+                          Sekolah
+                        </span>
+                        <LevelBars level={tLvl} activeColor={h.fg} height={16} width={5} />
+                      </div>
+                      <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>
+                        {tLvl > 0 ? `${tObj.label} (${tObj.code})` : 'Belum diisi'}
+                      </div>
+                    </div>
                   </div>
+
                   {pEntry?.note && (
                     <div style={{ fontSize: '0.8125rem', background: 'var(--bg-subtle)', padding: '6px 10px', borderRadius: 10 }}>
                       <strong>Catatan Rumah:</strong> “{pEntry.note}”
@@ -385,7 +478,7 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
       {period === 'monthly' && (
         <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-            Ringkasan progresi kebiasaan bulan ini (tanpa peringkat, apresiatif).
+            Ringkasan progresi kebiasaan ({reportSource === 'teacher' ? 'Dari Sekolah' : 'Catatan Rumah'}) — tanpa peringkat, apresiatif.
           </div>
           {monthlyStats.map(({ habit: h, count, bsbCount, pct }) => (
             <div key={h.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

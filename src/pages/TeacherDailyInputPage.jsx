@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { HABITS, LEVELS, PRAISE_TEMPLATES, formatShortDateId } from '../data/habits';
+import {
+  HABITS,
+  LEVELS,
+  PRAISE_TEMPLATES,
+  formatShortDateId,
+  getHabitSourceEntry,
+} from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
@@ -17,13 +23,15 @@ export function TeacherDailyInputPage({
 
   // Start at first unfilled habit by teacher (or step 0 if all filled)
   const [stepIdx, setStepIdx] = useState(() => {
-    const firstEmpty = HABITS.findIndex((h) => !(dayData.habits?.[h.id]?.teacher?.level > 0));
+    const firstEmpty = HABITS.findIndex(
+      (h) => !(getHabitSourceEntry(dayData.habits, h.id, 'teacher')?.level > 0)
+    );
     return firstEmpty >= 0 ? firstEmpty : 0;
   });
 
   const habit = HABITS[stepIdx];
-  const currentEntry = dayData.habits?.[habit.id]?.teacher || {};
-  const parentEntry = dayData.habits?.[habit.id]?.parent || null;
+  const currentEntry = getHabitSourceEntry(dayData.habits, habit.id, 'teacher') || {};
+  const parentEntry = getHabitSourceEntry(dayData.habits, habit.id, 'parent');
   const [level, setLevel] = useState(currentEntry.level || 0);
   const [note, setNote] = useState(currentEntry.note || '');
   const [photo, setPhoto] = useState(currentEntry.photo || '');
@@ -33,7 +41,7 @@ export function TeacherDailyInputPage({
   const [saveState, setSaveState] = useState('saved'); // 'saved' | 'saving'
 
   useEffect(() => {
-    const e = dayData.habits?.[habit.id]?.teacher || {};
+    const e = getHabitSourceEntry(dayData.habits, habit.id, 'teacher') || {};
     setLevel(e.level || 0);
     setNote(e.note || '');
     setPhoto(e.photo || '');
@@ -153,7 +161,7 @@ export function TeacherDailyInputPage({
         <div style={{ display: 'flex', gap: 4, alignItems: 'center', height: 18 }}>
           {HABITS.map((h, i) => {
             const isCurrent = i === stepIdx;
-            const isDone = (dayData.habits?.[h.id]?.teacher?.level || 0) > 0;
+            const isDone = (getHabitSourceEntry(dayData.habits, h.id, 'teacher')?.level || 0) > 0;
             return (
               <button
                 key={h.id}
@@ -232,6 +240,24 @@ export function TeacherDailyInputPage({
           </div>
         </div>
 
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            alignSelf: 'flex-start',
+            padding: '4px 10px',
+            borderRadius: 999,
+            background: 'rgba(255,255,255,0.85)',
+            color: habit.titleColor,
+            fontSize: '0.75rem',
+            fontWeight: 800,
+          }}
+        >
+          <AppIcon name="gradCap" size={14} color={habit.titleColor} />
+          <span>Penilaian Sekolah · Tidak menimpa catatan rumah</span>
+        </div>
+
         <button
           type="button"
           onClick={() => speak(`${habitName}. ${questionText}`)}
@@ -258,19 +284,32 @@ export function TeacherDailyInputPage({
         {parentEntry && parentEntry.level > 0 && (
           <div
             style={{
-              background: 'rgba(255,255,255,0.85)',
+              background: 'rgba(255,255,255,0.9)',
               borderRadius: 12,
               padding: '8px 10px',
               fontSize: '0.8125rem',
               color: '#1F2937',
-              lineHeight: 1.35,
+              lineHeight: 1.4,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
             }}
           >
-            <strong>
-              Penilaian Rumah ({parentEntry.filledBy || student.parentName}):{' '}
-              {LEVELS[parentEntry.level]?.label} ({LEVELS[parentEntry.level]?.code})
-            </strong>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
+              <AppIcon name="home" size={15} color="#0B4F4A" />
+              <span>
+                Catatan Rumah ({parentEntry.filledBy || student.parentName}):{' '}
+                {LEVELS[parentEntry.level]?.label} ({LEVELS[parentEntry.level]?.code})
+              </span>
+            </div>
             {parentEntry.note && <div>“{parentEntry.note}”</div>}
+            {parentEntry.photo && (
+              <img
+                src={parentEntry.photo}
+                alt={`Foto dari rumah ${habit.name}`}
+                style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 10, marginTop: 2 }}
+              />
+            )}
           </div>
         )}
       </div>

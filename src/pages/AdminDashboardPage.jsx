@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { HABITS, formatShortDateId } from '../data/habits';
+import { HABITS, formatShortDateId, getHabitSourceEntry } from '../data/habits';
 import { AppIcon } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
@@ -121,7 +121,9 @@ export function AdminDashboardPage({
     let partialToday = 0;
     for (const s of students) {
       const dayHabits = reports[s.id]?.[dateKey]?.habits || {};
-      const filled = HABITS.filter((h) => (dayHabits[h.id]?.level || 0) > 0).length;
+      const filled = HABITS.filter(
+        (h) => (getHabitSourceEntry(dayHabits, h.id, 'teacher')?.level || 0) > 0
+      ).length;
       if (filled === 7) completeToday += 1;
       else if (filled > 0) partialToday += 1;
     }
@@ -139,17 +141,31 @@ export function AdminDashboardPage({
   }, [allAccounts, students, teachers, admins, reports, dateKey]);
 
   const handleExportCsv = () => {
-    const headers = ['Nama Siswa', 'Kelas', 'Wali Murid', 'No HP', 'Status Akun', `Terisi (${dateKey})`];
+    const headers = [
+      'Nama Siswa',
+      'Kelas',
+      'Wali Murid',
+      'No HP',
+      'Status Akun',
+      `Sekolah (${dateKey})`,
+      `Rumah (${dateKey})`,
+    ];
     const rows = students.map((s) => {
       const dayHabits = reports[s.id]?.[dateKey]?.habits || {};
-      const filled = HABITS.filter((h) => (dayHabits[h.id]?.level || 0) > 0).length;
+      const tFilled = HABITS.filter(
+        (h) => (getHabitSourceEntry(dayHabits, h.id, 'teacher')?.level || 0) > 0
+      ).length;
+      const pFilled = HABITS.filter(
+        (h) => (getHabitSourceEntry(dayHabits, h.id, 'parent')?.level || 0) > 0
+      ).length;
       return [
         `"${s.name.replace(/"/g, '""')}"`,
         `"${s.classGroup}"`,
         `"${s.parentName.replace(/"/g, '""')}"`,
         `"${s.phone}"`,
         s.isActive !== false ? 'Aktif' : 'Nonaktif',
-        `${filled}/7`,
+        `${tFilled}/7`,
+        `${pFilled}/7`,
       ].join(',');
     });
     const csv = [headers.join(','), ...rows].join('\n');

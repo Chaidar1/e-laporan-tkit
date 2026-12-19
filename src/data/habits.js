@@ -136,6 +136,17 @@ export const UDL_PRINCIPLES = [
   },
 ];
 
+export function getHabitSourceEntry(habitMap, habitId, source) {
+  const entry = habitMap?.[habitId];
+  if (!entry) return null;
+  if (entry.parent !== undefined || entry.teacher !== undefined) {
+    return entry[source] || null;
+  }
+  // Fallback kompatibilitas format lama
+  if (source === 'teacher' && entry.level > 0) return entry;
+  return null;
+}
+
 export function toDateKey(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');

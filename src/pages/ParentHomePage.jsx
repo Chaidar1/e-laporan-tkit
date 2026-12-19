@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { HABITS, LEVELS, PRAISE_TEMPLATES, formatLongDatePill } from '../data/habits';
+import {
+  HABITS,
+  LEVELS,
+  PRAISE_TEMPLATES,
+  formatLongDatePill,
+  getHabitSourceEntry,
+} from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
@@ -15,25 +21,50 @@ export function ParentHomePage({
   onOpenMessages,
 }) {
   const { settings, speak, t } = useUDL();
+  // 'parent' = Catatan Rumah (bisa diisi wali), 'teacher' = Dari Sekolah (baca-saja)
+  const [viewSource, setViewSource] = useState('parent');
   const [selectedHabit, setSelectedHabit] = useState(null);
+  const [modalMode, setModalMode] = useState('edit_parent'); // 'edit_parent' | 'view_teacher'
   const [editLevel, setEditLevel] = useState(0);
   const [editNote, setEditNote] = useState('');
   const [editPhoto, setEditPhoto] = useState('');
+  const [saving, setSaving] = useState(false);
   const [simpleIndex, setSimpleIndex] = useState(0);
   const [listening, setListening] = useState(false);
 
   const dayReport = (reports[student.id] && reports[student.id][dateKey]) || { habits: {}, teacherNote: '' };
   const habitsData = dayReport.habits || {};
-  const filledCount = HABITS.filter((h) => (habitsData[h.id]?.level || 0) > 0).length;
+
+  const parentFilledCount = HABITS.filter(
+    (h) => (getHabitSourceEntry(habitsData, h.id, 'parent')?.level || 0) > 0
+  ).length;
+  const teacherFilledCount = HABITS.filter(
+    (h) => (getHabitSourceEntry(habitsData, h.id, 'teacher')?.level || 0) > 0
+  ).length;
+
   const datePill = formatLongDatePill(dateKey);
   const firstName = student.name.split(' ')[0];
 
-  const handleOpenHabit = (habit) => {
-    const existing = habitsData[habit.id]?.parent;
+  const openParentEditModal = (habit) => {
+    const existing = getHabitSourceEntry(habitsData, habit.id, 'parent');
     setSelectedHabit(habit);
+    setModalMode('edit_parent');
     setEditLevel(existing?.level || 0);
     setEditNote(existing?.note || '');
     setEditPhoto(existing?.photo || '');
+  };
+
+  const openTeacherDetailModal = (habit) => {
+    setSelectedHabit(habit);
+    setModalMode('view_teacher');
+  };
+
+  const handleCardClick = (habit) => {
+    if (viewSource === 'parent') {
+      openParentEditModal(habit);
+    } else {
+      openTeacherDetailModal(habit);
+    }
   };
 
   const handleVoiceInput = () => {
@@ -77,21 +108,28 @@ export function ParentHomePage({
 
   const handleSaveModal = async () => {
     if (!selectedHabit) return;
-    await onSaveHabit({
-      studentId: student.id,
-      date: dateKey,
-      habitId: selectedHabit.id,
-      level: editLevel,
-      note: editNote,
-      photo: editPhoto,
-      filledBy: user.name,
-    });
-    setSelectedHabit(null);
+    setSaving(true);
+    try {
+      await onSaveHabit({
+        studentId: student.id,
+        date: dateKey,
+        habitId: selectedHabit.id,
+        level: editLevel,
+        note: editNote,
+        photo: editPhoto,
+        filledBy: user.name,
+      });
+      setSelectedHabit(null);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const readSummary = () => {
+    const sourceLabel = viewSource === 'parent' ? 'Catatan Rumah' : 'Laporan Dari Sekolah';
     const summaryParts = HABITS.map((h) => {
-      const lvl = habitsData[h.id]?.level || 0;
+      const entry = getHabitSourceEntry(habitsData, h.id, viewSource);
+      const lvl = entry?.level || 0;
       const lvlInfo = LEVELS[lvl] || LEVELS[0];
       const name = settings.language === 'su' ? h.nameSu : h.name;
       const text = settings.language === 'su' ? lvlInfo.labelSu : lvlInfo.label;
@@ -99,11 +137,17 @@ export function ParentHomePage({
     }).join('. ');
     const teacherMsg = dayReport.teacherNote ? `Pesan ${teacherName}: ${dayReport.teacherNote}` : '';
     speak(
-      `Assalamu'alaikum ${user.name}. Ringkasan ${student.name} tanggal ${datePill.dateText}. ${filledCount} dari 7 kebiasaan sudah diisi. ${summaryParts}. ${teacherMsg}`
+      `Assalamu'alaikum ${user.name}. ${sourceLabel} untuk ${student.name} tanggal ${datePill.dateText}. Di rumah ${parentFilledCount} dari 7 sudah diisi. Di sekolah ${teacherFilledCount} dari 7 sudah diisi guru. ${summaryParts}. ${teacherMsg}`
     );
   };
 
   const visibleHabits = settings.simpleMode ? [HABITS[simpleIndex]] : HABITS;
+  const activeTeacherEntry = selectedHabit
+    ? getHabitSourceEntry(habitsData, selectedHabit.id, 'teacher')
+    : null;
+  const activeParentEntry = selectedHabit
+    ? getHabitSourceEntry(habitsData, selectedHabit.id, 'parent')
+    : null;
 
   return (
     <div className="scroll-content" style={{ gap: 12 }}>
@@ -193,11 +237,92 @@ export function ParentHomePage({
         </label>
       </div>
 
+      {/* Pemisah Jelas: Catatan Rumah (Wali) vs Dari Sekolah (Guru) */}
+      <div
+        role="tablist"
+        aria-label="Pilih sumber penilaian"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: 8,
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewSource === 'parent'}
+          onClick={() => setViewSource('parent')}
+          style={{
+            minHeight: 54,
+            borderRadius: 16,
+            padding: '8px 10px',
+            border: viewSource === 'parent' ? '3px solid var(--primary)' : '2px solid var(--border-card)',
+            background: viewSource === 'parent' ? 'var(--primary)' : 'var(--bg-card)',
+            color: viewSource === 'parent' ? 'var(--primary-text)' : 'var(--text-main)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            cursor: 'pointer',
+            textAlign: 'left',
+          }}
+        >
+          <AppIcon name="home" size={20} />
+          <div>
+            <div style={{ fontSize: '0.875rem', fontWeight: 800, lineHeight: 1.15 }}>Catatan Rumah</div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.9 }}>
+              Isi wali · {parentFilledCount}/7
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewSource === 'teacher'}
+          onClick={() => setViewSource('teacher')}
+          style={{
+            minHeight: 54,
+            borderRadius: 16,
+            padding: '8px 10px',
+            border: viewSource === 'teacher' ? '3px solid var(--primary)' : '2px solid var(--border-card)',
+            background: viewSource === 'teacher' ? 'var(--primary)' : 'var(--bg-card)',
+            color: viewSource === 'teacher' ? 'var(--primary-text)' : 'var(--text-main)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            cursor: 'pointer',
+            textAlign: 'left',
+          }}
+        >
+          <AppIcon name="gradCap" size={20} />
+          <div>
+            <div style={{ fontSize: '0.875rem', fontWeight: 800, lineHeight: 1.15 }}>Dari Sekolah</div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.9 }}>
+              Isi guru · {teacherFilledCount}/7
+            </div>
+          </div>
+        </button>
+      </div>
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800 }}>{t.today}</h2>
-          <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--primary-link)' }}>
-            {t.filledCount(filledCount, 7)}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            flexWrap: 'wrap',
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: '1.0625rem', fontWeight: 800 }}>
+            {viewSource === 'parent' ? 'Isian Rumah (Ketuk untuk mengisi)' : 'Hasil Pengamatan Guru di Sekolah'}
+          </h2>
+          <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-link)' }}>
+            {viewSource === 'parent'
+              ? `${parentFilledCount} dari 7 diisi`
+              : `${teacherFilledCount} dari 7 diisi`}
           </div>
         </div>
 
@@ -227,49 +352,45 @@ export function ParentHomePage({
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {visibleHabits.map((h) => {
-            const entry = habitsData[h.id];
-            const parentEntry = entry?.parent;
-            const teacherEntry = entry?.teacher;
-            const pLvl = parentEntry?.level || 0;
-            const tLvl = teacherEntry?.level || 0;
-            const lvl = tLvl || pLvl;
-            const pObj = LEVELS[pLvl] || LEVELS[0];
-            const tObj = LEVELS[tLvl] || LEVELS[0];
-            const isLight = settings.theme === 'light';
-            const cardBg = lvl > 0 ? (isLight ? h.bg : 'var(--bg-card)') : 'var(--bg-card)';
-            const iconBg = lvl > 0 ? (isLight ? '#FFFFFF' : h.bg) : 'var(--bg-subtle)';
-            const borderColor = lvl > 0 ? (isLight ? h.bg : 'var(--primary)') : 'var(--border-input)';
+            const pEntry = getHabitSourceEntry(habitsData, h.id, 'parent');
+            const tEntry = getHabitSourceEntry(habitsData, h.id, 'teacher');
+            const pLvl = pEntry?.level || 0;
+            const tLvl = tEntry?.level || 0;
 
-            const statusLine =
-              pLvl > 0 && tLvl > 0
-                ? `Rumah: ${pObj.code} · Sekolah: ${tObj.code}`
-                : pLvl > 0
-                ? `Rumah: ${settings.language === 'su' ? pObj.labelSu : pObj.label} (${pObj.code})`
-                : tLvl > 0
-                ? `Sekolah: ${settings.language === 'su' ? tObj.labelSu : tObj.label} (${tObj.code})`
-                : settings.language === 'su'
-                ? LEVELS[0].labelSu
-                : LEVELS[0].label;
+            const activeEntry = viewSource === 'parent' ? pEntry : tEntry;
+            const otherEntry = viewSource === 'parent' ? tEntry : pEntry;
+            const activeLvl = activeEntry?.level || 0;
+            const otherLvl = otherEntry?.level || 0;
+
+            const activeObj = LEVELS[activeLvl] || LEVELS[0];
+            const otherObj = LEVELS[otherLvl] || LEVELS[0];
+            const isLight = settings.theme === 'light';
+
+            const cardBg = activeLvl > 0 ? (isLight ? h.bg : 'var(--bg-card)') : 'var(--bg-card)';
+            const iconBg = activeLvl > 0 ? (isLight ? '#FFFFFF' : h.bg) : 'var(--bg-subtle)';
+            const borderColor = activeLvl > 0 ? (isLight ? h.bg : 'var(--primary)') : 'var(--border-input)';
+
+            const isDiff = pLvl > 0 && tLvl > 0 && Math.abs(pLvl - tLvl) >= 2;
 
             return (
               <button
                 key={h.id}
                 type="button"
-                onClick={() => handleOpenHabit(h)}
+                onClick={() => handleCardClick(h)}
                 className="habit-card-row"
                 style={{
-                  minHeight: 58,
+                  minHeight: 64,
                   width: '100%',
                   borderRadius: 16,
-                  padding: '8px 12px',
+                  padding: '9px 12px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
                   background: cardBg,
-                  border: `2px ${lvl > 0 ? 'solid' : 'dashed'} ${borderColor}`,
+                  border: `2px ${activeLvl > 0 ? 'solid' : 'dashed'} ${borderColor}`,
                   textAlign: 'left',
                   cursor: 'pointer',
-                  color: lvl > 0 && isLight ? '#1F2937' : 'var(--text-main)',
+                  color: activeLvl > 0 && isLight ? '#1F2937' : 'var(--text-main)',
                 }}
               >
                 <div
@@ -286,7 +407,8 @@ export function ParentHomePage({
                 >
                   <AppIcon name={h.icon} size={24} color={h.fg} />
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
+
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <div style={{ fontSize: '0.9375rem', fontWeight: 800, lineHeight: 1.2 }}>
                     {settings.language === 'su' ? h.nameSu : h.name}
                   </div>
@@ -294,16 +416,45 @@ export function ParentHomePage({
                     style={{
                       fontSize: '0.8125rem',
                       fontWeight: 700,
-                      color: lvl > 0 && isLight ? '#1F2937' : 'var(--text-muted)',
+                      color: activeLvl > 0 && isLight ? '#1F2937' : 'var(--text-muted)',
                     }}
                   >
-                    {statusLine}
+                    {activeLvl > 0
+                      ? `${settings.language === 'su' ? activeObj.labelSu : activeObj.label} (${activeObj.code})`
+                      : viewSource === 'parent'
+                      ? 'Belum diisi di rumah · Ketuk untuk isi'
+                      : 'Belum diisi guru'}
                   </div>
+
+                  {otherLvl > 0 && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        alignSelf: 'flex-start',
+                        marginTop: 2,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        background: isDiff ? '#FEF3C7' : 'rgba(255,255,255,0.78)',
+                        color: isDiff ? '#92400E' : '#1F2937',
+                        border: isDiff ? '1px solid #F59E0B' : '1px solid rgba(0,0,0,0.12)',
+                      }}
+                    >
+                      <AppIcon name={viewSource === 'parent' ? 'gradCap' : 'home'} size={12} />
+                      <span>
+                        {viewSource === 'parent' ? 'Sekolah' : 'Rumah'}: {otherObj.label} ({otherObj.code})
+                      </span>
+                    </div>
+                  )}
                 </div>
+
                 <LevelBars
-                  level={lvl}
+                  level={activeLvl}
                   activeColor={isLight ? h.fg : 'var(--primary)'}
-                  offColor={lvl > 0 && isLight ? '#FFFFFF' : '#D1D5DB'}
+                  offColor={activeLvl > 0 && isLight ? '#FFFFFF' : '#D1D5DB'}
                 />
               </button>
             );
@@ -347,7 +498,7 @@ export function ParentHomePage({
         >
           <AppIcon name="speakerShort" size={22} />
         </button>
-        <div style={{ flex: 1, minWidth: 0 }} onClick={onOpenMessages} role="button" tabIndex={0}>
+        <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={onOpenMessages} role="button" tabIndex={0}>
           <div style={{ fontSize: '0.875rem', fontWeight: 800 }}>{t.teacherMessage(teacherName)}</div>
           <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
             {dayReport.teacherNote || 'Belum ada catatan khusus hari ini. Ketuk untuk kirim pesan ke guru.'}
@@ -355,8 +506,9 @@ export function ParentHomePage({
         </div>
       </div>
 
-      {selectedHabit && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={selectedHabit.name}>
+      {/* MODAL ISI CATATAN RUMAH (WALI) */}
+      {selectedHabit && modalMode === 'edit_parent' && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Isi catatan rumah ${selectedHabit.name}`}>
           <div className="modal-sheet" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -377,8 +529,8 @@ export function ParentHomePage({
                   <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800 }}>
                     {settings.language === 'su' ? selectedHabit.nameSu : selectedHabit.name}
                   </h2>
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-                    Pantau & catat kebiasaan di rumah
+                  <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-link)' }}>
+                    Catatan Rumah (Wali Murid)
                   </div>
                 </div>
               </div>
@@ -398,13 +550,21 @@ export function ParentHomePage({
               </button>
             </div>
 
-            <div style={{ fontSize: '0.9375rem', fontWeight: 700 }}>
-              {settings.language === 'su'
-                ? selectedHabit.questionSu(firstName)
-                : selectedHabit.question(firstName)}
+            <div
+              style={{
+                background: 'var(--bg-mint)',
+                border: '1.5px solid var(--primary)',
+                borderRadius: 12,
+                padding: '8px 12px',
+                fontSize: '0.8125rem',
+                fontWeight: 700,
+                color: 'var(--primary-deep)',
+              }}
+            >
+              Tersimpan terpisah sebagai <strong>Catatan Rumah</strong> — tidak menimpa hasil pengisian guru di sekolah.
             </div>
 
-            {habitsData[selectedHabit.id]?.teacher && (
+            {activeTeacherEntry && activeTeacherEntry.level > 0 && (
               <div
                 style={{
                   background: 'var(--bg-subtle)',
@@ -415,16 +575,24 @@ export function ParentHomePage({
                   lineHeight: 1.4,
                 }}
               >
-                <strong>
-                  Penilaian Sekolah ({habitsData[selectedHabit.id].teacher.filledBy || teacherName}):{' '}
-                  {LEVELS[habitsData[selectedHabit.id].teacher.level]?.label} (
-                  {LEVELS[habitsData[selectedHabit.id].teacher.level]?.code})
-                </strong>
-                {habitsData[selectedHabit.id].teacher.note && (
-                  <div style={{ marginTop: 2 }}>“{habitsData[selectedHabit.id].teacher.note}”</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
+                  <AppIcon name="gradCap" size={16} />
+                  <span>
+                    Di Sekolah ({activeTeacherEntry.filledBy || teacherName}):{' '}
+                    {LEVELS[activeTeacherEntry.level]?.label} ({LEVELS[activeTeacherEntry.level]?.code})
+                  </span>
+                </div>
+                {activeTeacherEntry.note && (
+                  <div style={{ marginTop: 4 }}>“{activeTeacherEntry.note}”</div>
                 )}
               </div>
             )}
+
+            <div style={{ fontSize: '0.9375rem', fontWeight: 700 }}>
+              {settings.language === 'su'
+                ? selectedHabit.questionSu(firstName)
+                : selectedHabit.question(firstName)}
+            </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
               {LEVELS.slice(1).map((opt) => {
@@ -522,8 +690,133 @@ export function ParentHomePage({
               <button type="button" onClick={() => setSelectedHabit(null)} className="btn-secondary" style={{ flex: 1 }}>
                 Tutup
               </button>
-              <button type="button" onClick={handleSaveModal} className="btn-primary" style={{ flex: 1.4 }}>
-                Simpan
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSaveModal}
+                className="btn-primary"
+                style={{ flex: 1.5 }}
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Catatan Rumah'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DETAIL DARI SEKOLAH (BACA-SAJA UNTUK WALI) */}
+      {selectedHabit && modalMode === 'view_teacher' && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Detail laporan sekolah ${selectedHabit.name}`}>
+          <div className="modal-sheet" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    background: selectedHabit.bg,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <AppIcon name={selectedHabit.icon} size={24} color={selectedHabit.fg} />
+                </div>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800 }}>
+                    {settings.language === 'su' ? selectedHabit.nameSu : selectedHabit.name}
+                  </h2>
+                  <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-link)' }}>
+                    Hasil Pengamatan Sekolah (Guru)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeTeacherEntry && activeTeacherEntry.level > 0) {
+                    const lbl = LEVELS[activeTeacherEntry.level]?.label || '';
+                    speak(
+                      `${selectedHabit.name} di sekolah: ${lbl}. ${activeTeacherEntry.note || ''}`
+                    );
+                  } else {
+                    speak(`${selectedHabit.name} di sekolah belum diisi oleh guru.`);
+                  }
+                }}
+                aria-label="Dengarkan hasil sekolah"
+                className="btn-tts"
+              >
+                <AppIcon name="speakerShort" size={20} />
+              </button>
+            </div>
+
+            {activeTeacherEntry && activeTeacherEntry.level > 0 ? (
+              <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div>
+                    <div style={{ fontSize: '1.0625rem', fontWeight: 800 }}>
+                      {LEVELS[activeTeacherEntry.level]?.label} ({LEVELS[activeTeacherEntry.level]?.code})
+                    </div>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+                      Diisi oleh {activeTeacherEntry.filledBy || teacherName}
+                    </div>
+                  </div>
+                  <LevelBars level={activeTeacherEntry.level} activeColor={selectedHabit.fg} height={24} width={7} />
+                </div>
+                {activeTeacherEntry.note && (
+                  <div style={{ background: 'var(--bg-mint)', padding: '8px 12px', borderRadius: 10, fontSize: '0.875rem' }}>
+                    “{activeTeacherEntry.note}”
+                  </div>
+                )}
+                {activeTeacherEntry.photo && (
+                  <img
+                    src={activeTeacherEntry.photo}
+                    alt={`Foto kegiatan sekolah ${selectedHabit.name}`}
+                    style={{ maxHeight: 200, borderRadius: 12, objectFit: 'cover' }}
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="card-surface" style={{ padding: 14, fontSize: '0.9375rem', color: 'var(--text-muted)' }}>
+                Guru belum mengisi kebiasaan ini untuk tanggal {datePill.dateText}.
+              </div>
+            )}
+
+            <div
+              style={{
+                background: 'var(--bg-subtle)',
+                borderRadius: 12,
+                padding: '10px 12px',
+                fontSize: '0.8125rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <div>
+                <strong>Catatan Rumah Anda:</strong>{' '}
+                {activeParentEntry && activeParentEntry.level > 0
+                  ? `${LEVELS[activeParentEntry.level]?.label} (${LEVELS[activeParentEntry.level]?.code})`
+                  : 'Belum diisi'}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" onClick={() => setSelectedHabit(null)} className="btn-secondary" style={{ flex: 1 }}>
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewSource('parent');
+                  openParentEditModal(selectedHabit);
+                }}
+                className="btn-primary"
+                style={{ flex: 1.5 }}
+              >
+                {activeParentEntry?.level > 0 ? 'Ubah Catatan Rumah' : 'Isi Catatan Rumah'}
               </button>
             </div>
           </div>

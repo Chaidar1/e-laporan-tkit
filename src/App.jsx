@@ -362,6 +362,9 @@ export function App() {
           },
         }));
       }
+      if (session.user.role === 'parent') {
+        showToast('Catatan rumah berhasil disimpan.');
+      }
     } catch (err) {
       if (err.status === 401) {
         expireSession();

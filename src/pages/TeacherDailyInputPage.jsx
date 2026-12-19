@@ -15,14 +15,15 @@ export function TeacherDailyInputPage({
   const { settings, speak, t } = useUDL();
   const dayData = reports[student.id]?.[dateKey] || { habits: {}, teacherNote: '' };
 
-  // Start at first unfilled habit (or step 0 if all filled)
+  // Start at first unfilled habit by teacher (or step 0 if all filled)
   const [stepIdx, setStepIdx] = useState(() => {
-    const firstEmpty = HABITS.findIndex((h) => !(dayData.habits?.[h.id]?.level > 0));
+    const firstEmpty = HABITS.findIndex((h) => !(dayData.habits?.[h.id]?.teacher?.level > 0));
     return firstEmpty >= 0 ? firstEmpty : 0;
   });
 
   const habit = HABITS[stepIdx];
-  const currentEntry = dayData.habits?.[habit.id] || {};
+  const currentEntry = dayData.habits?.[habit.id]?.teacher || {};
+  const parentEntry = dayData.habits?.[habit.id]?.parent || null;
   const [level, setLevel] = useState(currentEntry.level || 0);
   const [note, setNote] = useState(currentEntry.note || '');
   const [photo, setPhoto] = useState(currentEntry.photo || '');
@@ -32,7 +33,7 @@ export function TeacherDailyInputPage({
   const [saveState, setSaveState] = useState('saved'); // 'saved' | 'saving'
 
   useEffect(() => {
-    const e = dayData.habits?.[habit.id] || {};
+    const e = dayData.habits?.[habit.id]?.teacher || {};
     setLevel(e.level || 0);
     setNote(e.note || '');
     setPhoto(e.photo || '');
@@ -152,7 +153,7 @@ export function TeacherDailyInputPage({
         <div style={{ display: 'flex', gap: 4, alignItems: 'center', height: 18 }}>
           {HABITS.map((h, i) => {
             const isCurrent = i === stepIdx;
-            const isDone = (dayData.habits?.[h.id]?.level || 0) > 0;
+            const isDone = (dayData.habits?.[h.id]?.teacher?.level || 0) > 0;
             return (
               <button
                 key={h.id}
@@ -253,6 +254,25 @@ export function TeacherDailyInputPage({
           <AppIcon name="speakerShort" size={20} color={habit.titleColor} />
           {t.readQuestion}
         </button>
+
+        {parentEntry && parentEntry.level > 0 && (
+          <div
+            style={{
+              background: 'rgba(255,255,255,0.85)',
+              borderRadius: 12,
+              padding: '8px 10px',
+              fontSize: '0.8125rem',
+              color: '#1F2937',
+              lineHeight: 1.35,
+            }}
+          >
+            <strong>
+              Penilaian Rumah ({parentEntry.filledBy || student.parentName}):{' '}
+              {LEVELS[parentEntry.level]?.label} ({LEVELS[parentEntry.level]?.code})
+            </strong>
+            {parentEntry.note && <div>“{parentEntry.note}”</div>}
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>

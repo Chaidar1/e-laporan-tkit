@@ -290,10 +290,12 @@ export async function seedDatabase(client) {
           [studentId, dateKey, day.teacherNote || '']
         );
         for (const [habitId, h] of Object.entries(day.habits)) {
+          const filledBy = h.filledBy || teacher.name;
+          const isParent = studentDefs.some((st) => st.id === studentId && st.parentName === filledBy);
           await client.query(
-            `INSERT INTO report_habits (student_id, date, habit_id, level, note, photo, filled_by)
-             VALUES ($1, $2::date, $3, $4, $5, $6, $7)`,
-            [studentId, dateKey, habitId, h.level, h.note || '', h.photo || '', h.filledBy || teacher.name]
+            `INSERT INTO report_habits (student_id, date, habit_id, source, level, note, photo, filled_by)
+             VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8)`,
+            [studentId, dateKey, habitId, isParent ? 'parent' : 'teacher', h.level, h.note || '', h.photo || '', filledBy]
           );
         }
       }

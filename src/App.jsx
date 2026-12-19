@@ -308,8 +308,14 @@ export function App() {
       const nowIso = new Date().toISOString();
 
       if (item.habitId) {
+        const src =
+          session?.user?.role === 'teacher' || session?.user?.role === 'principal'
+            ? 'teacher'
+            : 'parent';
+        const prevHabit = habits[item.habitId] || { parent: null, teacher: null, level: 0 };
+        const nextHabit = { ...prevHabit };
         if (item.level > 0) {
-          habits[item.habitId] = {
+          nextHabit[src] = {
             level: item.level,
             note: item.note || '',
             photo: item.photo || '',
@@ -317,7 +323,13 @@ export function App() {
             updatedAt: nowIso,
           };
         } else {
+          nextHabit[src] = null;
+        }
+        nextHabit.level = nextHabit.teacher?.level || nextHabit.parent?.level || 0;
+        if (!nextHabit.teacher && !nextHabit.parent) {
           delete habits[item.habitId];
+        } else {
+          habits[item.habitId] = nextHabit;
         }
       }
 

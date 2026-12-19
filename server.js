@@ -416,7 +416,7 @@ async function getDayEntry(client, studentId, dateKey) {
   }
 
   const habitRes = await client.query(
-    `SELECT habit_id, level, note, photo, filled_by, updated_at
+    `SELECT habit_id, source, level, note, photo, filled_by, updated_at
      FROM report_habits
      WHERE student_id = $1 AND date = $2::date`,
     [studentId, dateKey]
@@ -424,13 +424,19 @@ async function getDayEntry(client, studentId, dateKey) {
 
   const habits = {};
   for (const row of habitRes.rows) {
-    habits[row.habit_id] = {
+    const src = row.source === 'parent' ? 'parent' : 'teacher';
+    if (!habits[row.habit_id]) {
+      habits[row.habit_id] = { parent: null, teacher: null, level: 0 };
+    }
+    habits[row.habit_id][src] = {
       level: Number(row.level),
       note: row.note || '',
       photo: row.photo || '',
       filledBy: row.filled_by || '',
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : new Date(row.updated_at).toISOString(),
     };
+    habits[row.habit_id].level =
+      habits[row.habit_id].teacher?.level || habits[row.habit_id].parent?.level || 0;
   }
 
   const day = dayRes.rows[0];
@@ -452,6 +458,7 @@ async function buildReports(studentIds) {
             dr.teacher_note,
             dr.updated_at AS day_updated_at,
             rh.habit_id,
+            rh.source,
             rh.level,
             rh.note,
             rh.photo,
@@ -478,7 +485,12 @@ async function buildReports(studentIds) {
       };
     }
     if (row.habit_id) {
-      reports[row.student_id][row.date_key].habits[row.habit_id] = {
+      const src = row.source === 'parent' ? 'parent' : 'teacher';
+      const habitsMap = reports[row.student_id][row.date_key].habits;
+      if (!habitsMap[row.habit_id]) {
+        habitsMap[row.habit_id] = { parent: null, teacher: null, level: 0 };
+      }
+      habitsMap[row.habit_id][src] = {
         level: Number(row.level),
         note: row.note || '',
         photo: row.photo || '',
@@ -488,6 +500,8 @@ async function buildReports(studentIds) {
             ? row.habit_updated_at.toISOString()
             : new Date(row.habit_updated_at).toISOString(),
       };
+      habitsMap[row.habit_id].level =
+        habitsMap[row.habit_id].teacher?.level || habitsMap[row.habit_id].parent?.level || 0;
     }
   }
 
@@ -546,27 +560,28 @@ async function applyReportEntry(client, { session, student, fields }) {
   }
 
   if (habitId) {
+    const source = session.role === 'teacher' || session.role === 'principal' ? 'teacher' : 'parent';
     if (level > 0) {
       const filledBy =
-        session.role === 'teacher' || session.role === 'principal'
+        source === 'teacher'
           ? session.actorName
           : student.parent_name || 'Wali Murid';
       await client.query(
-        `INSERT INTO report_habits (student_id, date, habit_id, level, note, photo, filled_by, updated_at)
-         VALUES ($1, $2::date, $3, $4, $5, $6, $7, now())
-         ON CONFLICT (student_id, date, habit_id)
+        `INSERT INTO report_habits (student_id, date, habit_id, source, level, note, photo, filled_by, updated_at)
+         VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8, now())
+         ON CONFLICT (student_id, date, habit_id, source)
          DO UPDATE SET
            level = EXCLUDED.level,
            note = EXCLUDED.note,
            photo = EXCLUDED.photo,
            filled_by = EXCLUDED.filled_by,
            updated_at = now()`,
-        [studentId, date, habitId, level, note, photo, filledBy]
+        [studentId, date, habitId, source, level, note, photo, filledBy]
       );
     } else {
       await client.query(
-        'DELETE FROM report_habits WHERE student_id = $1 AND date = $2::date AND habit_id = $3',
-        [studentId, date, habitId]
+        'DELETE FROM report_habits WHERE student_id = $1 AND date = $2::date AND habit_id = $3 AND source = $4',
+        [studentId, date, habitId, source]
       );
     }
   }

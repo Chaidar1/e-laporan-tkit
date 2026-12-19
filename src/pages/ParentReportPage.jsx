@@ -303,8 +303,13 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {HABITS.map((h) => {
               const entry = dailyEntry.habits?.[h.id];
-              const lvl = entry?.level || 0;
-              const lvlObj = LEVELS[lvl] || LEVELS[0];
+              const pEntry = entry?.parent;
+              const tEntry = entry?.teacher;
+              const pLvl = pEntry?.level || 0;
+              const tLvl = tEntry?.level || 0;
+              const pObj = LEVELS[pLvl] || LEVELS[0];
+              const tObj = LEVELS[tLvl] || LEVELS[0];
+              const lvl = tLvl || pLvl;
               return (
                 <div
                   key={h.id}
@@ -330,23 +335,45 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
                       <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>
                         {settings.language === 'su' ? h.nameSu : h.name}
                       </div>
-                      <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-                        {settings.language === 'su' ? lvlObj.labelSu : lvlObj.label} ({lvlObj.code})
+                      <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                        <span>
+                          <strong>Rumah:</strong> {pLvl > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
+                        </span>
+                        <br />
+                        <span>
+                          <strong>Sekolah:</strong> {tLvl > 0 ? `${tObj.label} (${tObj.code})` : 'Belum diisi'}
+                        </span>
                       </div>
                     </div>
                     <LevelBars level={lvl} activeColor={h.fg} />
                   </div>
-                  {entry?.note && (
-                    <div style={{ fontSize: '0.875rem', background: 'var(--bg-subtle)', padding: '8px 10px', borderRadius: 10 }}>
-                      “{entry.note}”
+                  {pEntry?.note && (
+                    <div style={{ fontSize: '0.8125rem', background: 'var(--bg-subtle)', padding: '6px 10px', borderRadius: 10 }}>
+                      <strong>Catatan Rumah:</strong> “{pEntry.note}”
                     </div>
                   )}
-                  {entry?.photo && (
-                    <img
-                      src={entry.photo}
-                      alt={`Foto ${h.name}`}
-                      style={{ maxHeight: 160, borderRadius: 12, objectFit: 'cover', alignSelf: 'flex-start' }}
-                    />
+                  {tEntry?.note && (
+                    <div style={{ fontSize: '0.8125rem', background: 'var(--bg-mint)', padding: '6px 10px', borderRadius: 10 }}>
+                      <strong>Catatan Sekolah:</strong> “{tEntry.note}”
+                    </div>
+                  )}
+                  {(pEntry?.photo || tEntry?.photo) && (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {pEntry?.photo && (
+                        <img
+                          src={pEntry.photo}
+                          alt={`Foto Rumah ${h.name}`}
+                          style={{ maxHeight: 140, borderRadius: 12, objectFit: 'cover' }}
+                        />
+                      )}
+                      {tEntry?.photo && (
+                        <img
+                          src={tEntry.photo}
+                          alt={`Foto Sekolah ${h.name}`}
+                          style={{ maxHeight: 140, borderRadius: 12, objectFit: 'cover' }}
+                        />
+                      )}
+                    </div>
                   )}
                 </div>
               );

@@ -71,12 +71,13 @@ CREATE TABLE IF NOT EXISTS report_habits (
     'bangun_pagi', 'beribadah', 'berolahraga', 'makan_sehat',
     'gemar_belajar', 'bermasyarakat', 'tidur_cepat'
   )),
+  source TEXT NOT NULL DEFAULT 'teacher' CHECK (source IN ('parent', 'teacher')),
   level SMALLINT NOT NULL CHECK (level BETWEEN 1 AND 4),
   note TEXT NOT NULL DEFAULT '',
   photo TEXT NOT NULL DEFAULT '',
   filled_by TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (student_id, date, habit_id),
+  PRIMARY KEY (student_id, date, habit_id, source),
   FOREIGN KEY (student_id, date) REFERENCES day_reports (student_id, date) ON DELETE CASCADE
 );
 
@@ -109,3 +110,25 @@ ALTER TABLE teachers ADD CONSTRAINT teachers_role_check CHECK (role IN ('teacher
 ALTER TABLE students ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_role_check;
 ALTER TABLE sessions ADD CONSTRAINT sessions_role_check CHECK (role IN ('teacher', 'parent', 'admin', 'principal'));
+
+-- Migrasi source (parent vs teacher) pada report_habits
+ALTER TABLE report_habits ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'teacher';
+ALTER TABLE report_habits DROP CONSTRAINT IF EXISTS report_habits_source_check;
+ALTER TABLE report_habits ADD CONSTRAINT report_habits_source_check CHECK (source IN ('parent', 'teacher'));
+DO $$
+BEGIN
+  IF (
+    SELECT count(*)
+    FROM pg_index i
+    JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+    WHERE i.indrelid = 'report_habits'::regclass AND i.indisprimary
+  ) = 3 THEN
+    UPDATE report_habits rh
+    SET source = 'parent'
+    FROM students s
+    WHERE rh.student_id = s.id AND rh.filled_by = s.parent_name;
+
+    ALTER TABLE report_habits DROP CONSTRAINT IF EXISTS report_habits_pkey;
+    ALTER TABLE report_habits ADD PRIMARY KEY (student_id, date, habit_id, source);
+  END IF;
+END $$;

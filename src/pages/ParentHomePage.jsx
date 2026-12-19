@@ -29,7 +29,7 @@ export function ParentHomePage({
   const firstName = student.name.split(' ')[0];
 
   const handleOpenHabit = (habit) => {
-    const existing = habitsData[habit.id];
+    const existing = habitsData[habit.id]?.parent;
     setSelectedHabit(habit);
     setEditLevel(existing?.level || 0);
     setEditNote(existing?.note || '');
@@ -228,12 +228,28 @@ export function ParentHomePage({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {visibleHabits.map((h) => {
             const entry = habitsData[h.id];
-            const lvl = entry?.level || 0;
-            const lvlObj = LEVELS[lvl] || LEVELS[0];
+            const parentEntry = entry?.parent;
+            const teacherEntry = entry?.teacher;
+            const pLvl = parentEntry?.level || 0;
+            const tLvl = teacherEntry?.level || 0;
+            const lvl = tLvl || pLvl;
+            const pObj = LEVELS[pLvl] || LEVELS[0];
+            const tObj = LEVELS[tLvl] || LEVELS[0];
             const isLight = settings.theme === 'light';
             const cardBg = lvl > 0 ? (isLight ? h.bg : 'var(--bg-card)') : 'var(--bg-card)';
             const iconBg = lvl > 0 ? (isLight ? '#FFFFFF' : h.bg) : 'var(--bg-subtle)';
             const borderColor = lvl > 0 ? (isLight ? h.bg : 'var(--primary)') : 'var(--border-input)';
+
+            const statusLine =
+              pLvl > 0 && tLvl > 0
+                ? `Rumah: ${pObj.code} · Sekolah: ${tObj.code}`
+                : pLvl > 0
+                ? `Rumah: ${settings.language === 'su' ? pObj.labelSu : pObj.label} (${pObj.code})`
+                : tLvl > 0
+                ? `Sekolah: ${settings.language === 'su' ? tObj.labelSu : tObj.label} (${tObj.code})`
+                : settings.language === 'su'
+                ? LEVELS[0].labelSu
+                : LEVELS[0].label;
 
             return (
               <button
@@ -277,12 +293,11 @@ export function ParentHomePage({
                   <div
                     style={{
                       fontSize: '0.8125rem',
-                      fontWeight: 600,
+                      fontWeight: 700,
                       color: lvl > 0 && isLight ? '#1F2937' : 'var(--text-muted)',
                     }}
                   >
-                    {settings.language === 'su' ? lvlObj.labelSu : lvlObj.label}
-                    {entry?.filledBy ? ` · ${entry.filledBy}` : ''}
+                    {statusLine}
                   </div>
                 </div>
                 <LevelBars
@@ -388,6 +403,28 @@ export function ParentHomePage({
                 ? selectedHabit.questionSu(firstName)
                 : selectedHabit.question(firstName)}
             </div>
+
+            {habitsData[selectedHabit.id]?.teacher && (
+              <div
+                style={{
+                  background: 'var(--bg-subtle)',
+                  border: '2px solid var(--border-card)',
+                  borderRadius: 12,
+                  padding: '8px 12px',
+                  fontSize: '0.8125rem',
+                  lineHeight: 1.4,
+                }}
+              >
+                <strong>
+                  Penilaian Sekolah ({habitsData[selectedHabit.id].teacher.filledBy || teacherName}):{' '}
+                  {LEVELS[habitsData[selectedHabit.id].teacher.level]?.label} (
+                  {LEVELS[habitsData[selectedHabit.id].teacher.level]?.code})
+                </strong>
+                {habitsData[selectedHabit.id].teacher.note && (
+                  <div style={{ marginTop: 2 }}>“{habitsData[selectedHabit.id].teacher.note}”</div>
+                )}
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
               {LEVELS.slice(1).map((opt) => {

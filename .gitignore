@@ -8,6 +8,3 @@ dist/
 /data/
 logs/
 *.log
-
-.vercel
-.env*

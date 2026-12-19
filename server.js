@@ -1921,6 +1921,171 @@ async function handleAdminDeleteAccount(req, res, accountType, id) {
 }
 
 // ---------------------------------------------------------------------------
+// Gemini TTS (Suara Karakter Maskot Anak 5 Tahun Natural + Konversi PCM->WAV)
+// ---------------------------------------------------------------------------
+
+const TTS_CACHE = new Map(); // cacheKey -> Buffer (WAV)
+const TTS_CACHE_MAX = 80;
+const TTS_RATE_LIMIT = new Map(); // ip -> { count, resetAt }
+const TTS_MAX_TEXT = 450;
+
+function isTtsRateLimited(req) {
+  const ip = req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const rec = TTS_RATE_LIMIT.get(ip);
+  if (!rec || now > rec.resetAt) {
+    TTS_RATE_LIMIT.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > 90;
+}
+
+function pcm16ToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(dataSize, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+function buildGeminiTtsSpec(text, voiceStyle) {
+  const style = voiceStyle === 'lembut' || voiceStyle === 'alami' ? voiceStyle : 'ceria';
+  const customVoice = String(process.env.GEMINI_TTS_VOICE || '').trim();
+  if (style === 'lembut') {
+    return {
+      voiceName: customVoice || 'Aoede',
+      prompt: `Bacakan teks Bahasa Indonesia berikut dengan suara hangat, lembut, dan ramah seperti guru TK yang penuh kasih sayang. Ucapkan hanya isi teks berikut dengan pelafalan sangat jelas:\n\n${text}`,
+    };
+  }
+  if (style === 'alami') {
+    return {
+      voiceName: customVoice || 'Kore',
+      prompt: `Bacakan teks Bahasa Indonesia berikut secara alami, jelas, tenang, dan ramah. Ucapkan hanya isi teks berikut:\n\n${text}`,
+    };
+  }
+  // Default: 'ceria' — karakter maskot anak laki-laki Indonesia usia 5 tahun yang natural
+  return {
+    voiceName: customVoice || 'Puck',
+    prompt: `Ucapkan teks Bahasa Indonesia berikut dengan suara yang sangat alami seperti anak laki-laki Indonesia usia 5 tahun yang ceria, polos, bersemangat, lembut, dan pengucapannya jelas serta tidak terburu-buru. Jangan menambahkan komentar atau kata lain di luar teks ini:\n\n${text}`,
+  };
+}
+
+async function handleTts(req, res) {
+  if (isTtsRateLimited(req)) {
+    throw new HttpError(429, 'Terlalu banyak permintaan suara. Coba lagi beberapa saat.');
+  }
+
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    throw new HttpError(
+      503,
+      'GEMINI_API_KEY belum diatur di server. Menggunakan suara perangkat sebagai pengganti.'
+    );
+  }
+
+  const body = await readJsonBody(req);
+  const rawText = assertString(body.text, 'Teks suara', { max: 1200, allowEmpty: false }).trim();
+  const text = rawText.slice(0, TTS_MAX_TEXT);
+  const voiceStyle = typeof body.voiceStyle === 'string' ? body.voiceStyle.trim() : 'ceria';
+
+  const cacheKey = crypto.createHash('sha256').update(`${voiceStyle}|${text}`).digest('hex');
+  if (TTS_CACHE.has(cacheKey)) {
+    const cachedWav = TTS_CACHE.get(cacheKey);
+    res.writeHead(200, {
+      'Content-Type': 'audio/wav',
+      'Content-Length': cachedWav.length,
+      'Cache-Control': 'public, max-age=86400',
+      'X-TTS-Cache': 'HIT',
+      ...corsHeaders(),
+    });
+    return res.end(cachedWav);
+  }
+
+  const model = String(process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts').trim();
+  const { voiceName, prompt } = buildGeminiTtsSpec(text, voiceStyle);
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  let gResp;
+  let gJson;
+  try {
+    gResp = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+      }),
+    });
+    gJson = await gResp.json().catch(() => ({}));
+  } catch (err) {
+    throw new HttpError(502, `Gagal menghubungi Gemini TTS: ${err.message || 'koneksi gagal'}`);
+  }
+
+  if (!gResp.ok) {
+    const errMsg = gJson?.error?.message || `Gemini TTS mengembalikan status ${gResp.status}`;
+    throw new HttpError(502, errMsg);
+  }
+
+  const parts = gJson?.candidates?.[0]?.content?.parts || [];
+  const audioPart = parts.find((p) => p?.inlineData?.data);
+  if (!audioPart) {
+    throw new HttpError(502, 'Gemini TTS tidak mengembalikan data audio.');
+  }
+
+  const mimeType = String(audioPart.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000');
+  const rawBuf = Buffer.from(audioPart.inlineData.data, 'base64');
+
+  let outBuf = rawBuf;
+  let outMime = 'audio/wav';
+  if (/audio\/(l16|pcm)/i.test(mimeType)) {
+    const rateMatch = /rate=(\d+)/i.exec(mimeType);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    outBuf = pcm16ToWav(rawBuf, sampleRate, 1, 16);
+  } else if (/^audio\//i.test(mimeType)) {
+    outMime = mimeType.split(';')[0];
+  }
+
+  if (TTS_CACHE.size >= TTS_CACHE_MAX) {
+    const firstKey = TTS_CACHE.keys().next().value;
+    if (firstKey) TTS_CACHE.delete(firstKey);
+  }
+  TTS_CACHE.set(cacheKey, outBuf);
+
+  res.writeHead(200, {
+    'Content-Type': outMime,
+    'Content-Length': outBuf.length,
+    'Cache-Control': 'public, max-age=86400',
+    'X-TTS-Cache': 'MISS',
+    ...corsHeaders(),
+  });
+  return res.end(outBuf);
+}
+
+// ---------------------------------------------------------------------------
 // Server
 // ---------------------------------------------------------------------------
 
@@ -1948,6 +2113,10 @@ export async function handleRequest(req, res) {
 
   try {
     if (pathname.startsWith('/api/')) {
+      if (pathname === '/api/tts' && req.method === 'POST') {
+        return await handleTts(req, res);
+      }
+
       await ensureDb();
 
       if (pathname === '/api/health' && req.method === 'GET') {

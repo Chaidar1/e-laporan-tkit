@@ -5,13 +5,14 @@ import { AppIcon } from './Icons';
 import { useUDL } from '../context/UDLContext';
 
 export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) {
-  const { settings, speak, stopSpeaking, isSpeaking, spokenText, lastSpokenText } = useUDL();
+  const { speak, stopSpeaking, isSpeaking, isLoadingAudio, spokenText, lastSpokenText } = useUDL();
   const [minimized, setMinimized] = useState(false);
 
-  const showFull = isSpeaking || !minimized;
+  const isBusy = isSpeaking || isLoadingAudio;
+  const showFull = isBusy || !minimized;
 
   const handleMascotClick = () => {
-    if (isSpeaking) {
+    if (isBusy) {
       stopSpeaking();
       return;
     }
@@ -32,8 +33,8 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
       className={`mascot-dock no-print${hasBottomNav ? ' has-bottom-nav' : ''}`}
       aria-live="polite"
     >
-      {/* Balon ucapan saat maskot sedang membacakan audio */}
-      {showFull && (isSpeaking || spokenText) && (
+      {/* Balon ucapan saat maskot sedang menyiapkan atau membacakan audio */}
+      {showFull && (isBusy || spokenText) && (
         <div className="mascot-bubble" role="status">
           <div className="mascot-bubble-header">
             <span className="mascot-bubble-label">
@@ -42,9 +43,13 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
                 <i />
                 <i />
               </span>
-              {isSpeaking ? 'Sedang membacakan...' : 'Selesai dibacakan'}
+              {isLoadingAudio
+                ? 'Menyiapkan suara...'
+                : isSpeaking
+                ? 'Sedang membacakan...'
+                : 'Selesai dibacakan'}
             </span>
-            {isSpeaking && (
+            {isBusy && (
               <button
                 type="button"
                 onClick={stopSpeaking}
@@ -63,7 +68,7 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
       {showFull ? (
         <div className="mascot-stage">
           {/* Tombol kecil untuk melipat maskot sementara jika dibutuhkan */}
-          {!isSpeaking && (
+          {!isBusy && (
             <button
               type="button"
               onClick={() => setMinimized(true)}

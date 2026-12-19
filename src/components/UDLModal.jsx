@@ -186,7 +186,7 @@ export function UDLScreen({ onBack }) {
           <div style={{ fontSize: '1rem', fontWeight: 800 }}>Karakter Suara Pemandu</div>
           <div style={{ display: 'flex', gap: 6 }}>
             {[
-              { id: 'ceria', label: 'Ceria TK' },
+              { id: 'ceria', label: 'Anak 5 Th' },
               { id: 'lembut', label: 'Ramah Lembut' },
               { id: 'alami', label: 'Alami' },
             ].map((vs) => {

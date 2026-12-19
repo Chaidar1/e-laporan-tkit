@@ -370,7 +370,7 @@ export function ReportPrintDocument({
           student={student}
           teacherSignName={teacherSignName}
           principalName={principalName}
-          includePrincipal={false}
+          includePrincipal
         />
       </div>
     );
@@ -463,7 +463,7 @@ export function ReportPrintDocument({
           student={student}
           teacherSignName={teacherSignName}
           principalName={principalName}
-          includePrincipal={false}
+          includePrincipal
         />
       </div>
     );
@@ -541,7 +541,7 @@ export function ReportPrintDocument({
         student={student}
         teacherSignName={teacherSignName}
         principalName={principalName}
-        includePrincipal={false}
+        includePrincipal
       />
     </div>
   );

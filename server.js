@@ -536,6 +536,39 @@ async function getActivePrincipalName(schoolId) {
   return String(rows[0].full_name || rows[0].name || '').trim();
 }
 
+function toDriveArchive(row) {
+  if (!row?.drive_file_id && !row?.drive_file_url) return null;
+  return {
+    fileId: row.drive_file_id || '',
+    fileUrl: row.drive_file_url || '',
+    fileName: row.drive_file_name || '',
+    uploadedAt: row.drive_uploaded_at
+      ? row.drive_uploaded_at instanceof Date
+        ? row.drive_uploaded_at.toISOString()
+        : new Date(row.drive_uploaded_at).toISOString()
+      : '',
+    uploadedBy: row.drive_uploaded_by || '',
+  };
+}
+
+function buildDriveArchivePaths(semesterKey, classGroup, studentName, publishedDate) {
+  const m = /^(\d{4})\/(\d{4})-S([12])$/.exec(String(semesterKey || ''));
+  const academicYear = m ? `${m[1]}/${m[2]}` : String(semesterKey || '');
+  const semWord = m && m[3] === '2' ? 'Genap' : 'Ganjil';
+  const semesterFolder = `Data 7 Kebiasaan Anak Indonesia Hebat Semester ${semWord} Tahun Ajaran ${academicYear}`;
+  const classSuffix =
+    String(classGroup || '')
+      .replace(/^(tk|kelas)\s*/i, '')
+      .trim() || 'Umum';
+  const classFolder = `Data Anak Kelas ${classSuffix}`;
+  const safeStudentName =
+    String(studentName || 'Anak')
+      .normalize('NFKD')
+      .replace(/[^a-zA-Z0-9]/g, '') || 'Anak';
+  const fileName = `${safeStudentName}_${publishedDate}.pdf`;
+  return { semesterFolder, classFolder, fileName, folderPath: `${semesterFolder}/${classFolder}` };
+}
+
 async function buildSemesterReports(studentIds) {
   const reports = {};
   for (const sid of studentIds) reports[sid] = {};
@@ -547,6 +580,11 @@ async function buildSemesterReports(studentIds) {
             sr.teacher_note,
             sr.teacher_note_by,
             sr.parent_note,
+            sr.drive_file_id,
+            sr.drive_file_url,
+            sr.drive_file_name,
+            sr.drive_uploaded_at,
+            sr.drive_uploaded_by,
             sr.updated_at AS sem_updated_at,
             sh.habit_id,
             sh.source,
@@ -570,6 +608,7 @@ async function buildSemesterReports(studentIds) {
         teacherNote: row.teacher_note || '',
         teacherNoteBy: row.teacher_note_by || '',
         parentNote: row.parent_note || '',
+        driveArchive: toDriveArchive(row),
         updatedAt:
           row.sem_updated_at instanceof Date
             ? row.sem_updated_at.toISOString()
@@ -604,6 +643,11 @@ async function getSemesterEntry(client, studentId, semesterKey) {
     `SELECT sr.teacher_note,
             sr.teacher_note_by,
             sr.parent_note,
+            sr.drive_file_id,
+            sr.drive_file_url,
+            sr.drive_file_name,
+            sr.drive_uploaded_at,
+            sr.drive_uploaded_by,
             sr.updated_at AS sem_updated_at,
             sh.habit_id,
             sh.source,
@@ -619,7 +663,14 @@ async function getSemesterEntry(client, studentId, semesterKey) {
   );
 
   if (rows.length === 0) {
-    return { habits: {}, teacherNote: '', teacherNoteBy: '', parentNote: '', updatedAt: new Date().toISOString() };
+    return {
+      habits: {},
+      teacherNote: '',
+      teacherNoteBy: '',
+      parentNote: '',
+      driveArchive: null,
+      updatedAt: new Date().toISOString(),
+    };
   }
 
   const entry = {
@@ -627,6 +678,7 @@ async function getSemesterEntry(client, studentId, semesterKey) {
     teacherNote: rows[0].teacher_note || '',
     teacherNoteBy: rows[0].teacher_note_by || '',
     parentNote: rows[0].parent_note || '',
+    driveArchive: toDriveArchive(rows[0]),
     updatedAt:
       rows[0].sem_updated_at instanceof Date
         ? rows[0].sem_updated_at.toISOString()
@@ -1063,6 +1115,7 @@ async function handleBootstrap(req, res) {
       },
       teacherName: admin.name,
       principalName,
+      driveConfigured: Boolean(process.env.GDRIVE_WEBHOOK_URL),
       teachers: teachersRes.rows.map(toSafeTeacher),
       admins: adminsRes.rows.map(toSafeAdmin),
       students,
@@ -1193,6 +1246,7 @@ async function handleBootstrap(req, res) {
     teacherName: teacher.name,
     teacherFullName: teacher.full_name || teacher.name,
     principalName,
+    driveConfigured: Boolean(process.env.GDRIVE_WEBHOOK_URL),
     classTeachers,
     students,
     reports,
@@ -1272,6 +1326,144 @@ async function handleSaveSemesterReport(req, res) {
   });
 
   return sendJson(res, 200, { ok: true, semesterEntry });
+}
+
+async function handleUploadSemesterPdfToDrive(req, res) {
+  const session = await requireSession(req);
+  if (session.role !== 'teacher' && session.role !== 'principal' && session.role !== 'admin') {
+    throw new HttpError(403, 'Hanya guru, kepala sekolah, atau admin yang dapat mengarsipkan PDF ke Google Drive.');
+  }
+
+  const body = await readJsonBody(req);
+  const studentId = body.studentId;
+  const semesterKey = typeof body.semesterKey === 'string' ? body.semesterKey.trim() : '';
+  const publishedDate =
+    typeof body.publishedDate === 'string' && isValidDateKey(body.publishedDate.trim())
+      ? body.publishedDate.trim()
+      : new Date().toISOString().slice(0, 10);
+  const pdfBase64Raw = typeof body.pdfBase64 === 'string' ? body.pdfBase64.trim() : '';
+
+  if (typeof studentId !== 'string' || !studentId) throw new HttpError(400, 'Data anak wajib diisi.');
+  if (!isValidSemesterKey(semesterKey)) {
+    throw new HttpError(400, 'Format semester tidak valid (contoh: 2026/2027-S1).');
+  }
+  if (!pdfBase64Raw) throw new HttpError(400, 'File PDF tidak boleh kosong.');
+  const pdfBase64 = pdfBase64Raw.replace(/^data:application\/pdf(?:;[^,]*)?;base64,/i, '');
+  if (pdfBase64.length > 6 * 1024 * 1024) {
+    throw new HttpError(413, 'Ukuran file PDF terlalu besar (maksimal 4 MB).');
+  }
+
+  let student;
+  let uploaderName = 'Guru';
+  if (session.role === 'admin') {
+    const admin = await getAdmin(session.userId);
+    if (!admin) throw new HttpError(403, 'Akses admin ditolak.');
+    const { rows } = await query('SELECT * FROM students WHERE id = $1 AND school_id = $2', [
+      studentId,
+      admin.school_id,
+    ]);
+    student = rows[0];
+    if (!student) throw new HttpError(404, 'Data anak tidak ditemukan.');
+    uploaderName = admin.name;
+  } else {
+    student = await getAuthorizedStudent(session, studentId);
+    const teacher = await getTeacher(session.userId);
+    uploaderName = teacher?.name || (session.role === 'principal' ? 'Kepala Sekolah' : 'Guru');
+  }
+
+  // Validasi kelengkapan di sisi server: 7 kebiasaan Rumah (parent) & 7 kebiasaan Sekolah (teacher) harus lengkap
+  const countRes = await query(
+    `SELECT source, COUNT(DISTINCT habit_id)::int AS cnt
+     FROM semester_habits
+     WHERE student_id = $1 AND semester_key = $2 AND level BETWEEN 1 AND 4
+     GROUP BY source`,
+    [studentId, semesterKey]
+  );
+  const bySource = { parent: 0, teacher: 0 };
+  for (const r of countRes.rows) {
+    if (r.source === 'parent') bySource.parent = Number(r.cnt);
+    if (r.source === 'teacher') bySource.teacher = Number(r.cnt);
+  }
+  if (bySource.parent < 7 || bySource.teacher < 7) {
+    throw new HttpError(
+      400,
+      `Laporan semester belum lengkap untuk diarsipkan ke Google Drive (Rumah: ${bySource.parent}/7, Sekolah: ${bySource.teacher}/7). Harap lengkapi keduanya terlebih dahulu.`
+    );
+  }
+
+  const webhookUrl = String(process.env.GDRIVE_WEBHOOK_URL || '').trim();
+  const webhookSecret = String(process.env.GDRIVE_SECRET || '').trim();
+  const rootFolderId = String(process.env.GDRIVE_ROOT_FOLDER_ID || '').trim();
+  const paths = buildDriveArchivePaths(semesterKey, student.class_group, student.name, publishedDate);
+
+  if (!webhookUrl) {
+    throw new HttpError(
+      503,
+      'Integrasi Google Drive belum dihubungkan. Admin perlu mengatur GDRIVE_WEBHOOK_URL dan GDRIVE_SECRET sesuai panduan di docs/google-drive-apps-script.gs.'
+    );
+  }
+
+  let driveResp;
+  let driveJson;
+  try {
+    driveResp = await fetch(webhookUrl, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: webhookSecret,
+        rootFolderId,
+        semesterFolder: paths.semesterFolder,
+        classFolder: paths.classFolder,
+        fileName: paths.fileName,
+        mimeType: 'application/pdf',
+        pdfBase64,
+      }),
+    });
+    const text = await driveResp.text();
+    try {
+      driveJson = JSON.parse(text);
+    } catch {
+      throw new HttpError(502, 'Respon Google Drive tidak valid. Pastikan Web App Apps Script sudah di-deploy dengan akses "Anyone".');
+    }
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, `Gagal menghubungi Google Drive: ${err.message || 'koneksi gagal'}`);
+  }
+
+  if (!driveResp.ok || !driveJson?.ok) {
+    throw new HttpError(502, driveJson?.error || 'Google Drive menolak unggahan file PDF.');
+  }
+
+  const fileId = String(driveJson.fileId || '');
+  const fileUrl = String(driveJson.fileUrl || '');
+  const fileName = String(driveJson.fileName || paths.fileName);
+
+  const semesterEntry = await withTransaction(async (client) => {
+    await client.query(
+      `UPDATE semester_reports
+       SET drive_file_id = $3,
+           drive_file_url = $4,
+           drive_file_name = $5,
+           drive_uploaded_at = now(),
+           drive_uploaded_by = $6,
+           updated_at = now()
+       WHERE student_id = $1 AND semester_key = $2`,
+      [studentId, semesterKey, fileId, fileUrl, fileName, uploaderName]
+    );
+    return getSemesterEntry(client, studentId, semesterKey);
+  });
+
+  return sendJson(res, 200, {
+    ok: true,
+    semesterEntry,
+    drive: {
+      fileId,
+      fileUrl,
+      fileName,
+      folderPath: driveJson.folderPath || paths.folderPath,
+    },
+  });
 }
 
 async function handleGetMessages(req, res) {
@@ -1789,6 +1981,10 @@ export async function handleRequest(req, res) {
 
       if (pathname === '/api/semester-reports' && req.method === 'POST') {
         return await handleSaveSemesterReport(req, res);
+      }
+
+      if (pathname === '/api/semester-reports/drive-upload' && req.method === 'POST') {
+        return await handleUploadSemesterPdfToDrive(req, res);
       }
 
       if (pathname === '/api/messages' && req.method === 'GET') {

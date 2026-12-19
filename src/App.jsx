@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useUDL } from './context/UDLContext';
-import { getSemesterKeyFromDate, toDateKey } from './data/habits';
+import { getSemesterKeyFromDate, resolveSigningTeacherName, toDateKey } from './data/habits';
+import { generateSemesterPdf } from './utils/semesterPdf';
 import {
   api,
   getCachedData,
@@ -30,6 +31,7 @@ const EMPTY_DATA = {
   teacherName: 'Guru',
   teacherFullName: '',
   principalName: '',
+  driveConfigured: false,
   classTeachers: [],
   teachers: [],
   admins: [],
@@ -45,6 +47,7 @@ function normalizeBootstrap(data) {
     teacherName: data.teacherName || 'Guru',
     teacherFullName: data.teacherFullName || '',
     principalName: data.principalName || '',
+    driveConfigured: Boolean(data.driveConfigured),
     classTeachers: Array.isArray(data.classTeachers) ? data.classTeachers : [],
     teachers: Array.isArray(data.teachers) ? data.teachers : [],
     admins: Array.isArray(data.admins) ? data.admins : [],
@@ -71,6 +74,7 @@ export function App() {
         teacherName: cached.teacherName || 'Guru',
         teacherFullName: cached.teacherFullName || '',
         principalName: cached.principalName || '',
+        driveConfigured: Boolean(cached.driveConfigured),
         classTeachers: Array.isArray(cached.classTeachers) ? cached.classTeachers : [],
         teachers: cached.teachers || [],
         admins: cached.admins || [],
@@ -211,6 +215,7 @@ export function App() {
             teacherName: cached.teacherName || 'Guru',
             teacherFullName: cached.teacherFullName || '',
             principalName: cached.principalName || '',
+            driveConfigured: Boolean(cached.driveConfigured),
             classTeachers: Array.isArray(cached.classTeachers) ? cached.classTeachers : [],
             teachers: cached.teachers || [],
             admins: cached.admins || [],
@@ -536,6 +541,64 @@ export function App() {
     }
   };
 
+  const handleArchiveSemesterToDrive = async ({ student, semesterKey: targetSemKey, silent = false }) => {
+    if (!session?.token || !student) return { ok: false, error: 'Sesi atau data anak tidak valid.' };
+    try {
+      const semEntry = boot.semesterReports[student.id]?.[targetSemKey] || {
+        habits: {},
+        teacherNote: '',
+        teacherNoteBy: '',
+        parentNote: '',
+      };
+      const publishedDate = toDateKey(new Date());
+      const teacherSignName = resolveSigningTeacherName({
+        period: 'semester',
+        student,
+        semesterEntry: semEntry,
+        classTeachers: boot.classTeachers,
+        fallbackName: session.user.role === 'teacher' ? boot.teacherFullName || session.user.name : '',
+      });
+      const pdf = await generateSemesterPdf({
+        school: boot.school,
+        student,
+        semesterKey: targetSemKey,
+        semesterEntry: semEntry,
+        principalName: boot.principalName,
+        teacherSignName,
+        publishedDate,
+      });
+
+      const res = await api.uploadSemesterPdfToDrive(session.token, {
+        studentId: student.id,
+        semesterKey: targetSemKey,
+        publishedDate,
+        pdfBase64: pdf.pdfBase64,
+      });
+
+      if (res.semesterEntry) {
+        setBoot((prev) => ({
+          ...prev,
+          semesterReports: {
+            ...prev.semesterReports,
+            [student.id]: {
+              ...(prev.semesterReports[student.id] || {}),
+              [targetSemKey]: res.semesterEntry,
+            },
+          },
+        }));
+      }
+      if (!silent) {
+        showToast(`PDF ${res.drive?.fileName || pdf.fileName} berhasil disimpan ke Google Drive.`);
+      }
+      return { ok: true, drive: res.drive };
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      const msg = err.message || 'Gagal mengunggah PDF ke Google Drive.';
+      if (!silent) showToast(msg);
+      return { ok: false, error: msg };
+    }
+  };
+
   const handleOpenUDL = () => setShowUDL(true);
   const handleOpenGuide = () => setShowGuide(true);
 
@@ -686,9 +749,11 @@ export function App() {
           principalName={boot.principalName}
           teacherFullName={boot.teacherFullName}
           classTeachers={boot.classTeachers}
+          driveConfigured={boot.driveConfigured}
           dateKey={dateKey}
           onBack={() => setSemesterStudentId(null)}
           onSaveSemesterReport={handleSaveSemesterReport}
+          onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
         />
       ) : (
         <div className="scroll-content">
@@ -848,6 +913,7 @@ export function App() {
             students={boot.students}
             reports={boot.reports}
             semesterReports={boot.semesterReports}
+            driveConfigured={boot.driveConfigured}
             mode={teacherMode}
             onChangeMode={setTeacherMode}
             dateKey={dateKey}
@@ -856,6 +922,7 @@ export function App() {
             onChangeSemesterKey={setSemesterKey}
             onSelectStudentForInput={setInputStudentId}
             onSelectStudentForSemester={setSemesterStudentId}
+            onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
           />
         );
       }

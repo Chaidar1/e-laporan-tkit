@@ -392,3 +392,142 @@ export function evaluateReportCompleteness({
     message,
   };
 }
+
+export function resolveSigningTeacherName({
+  period, // 'daily' | 'weekly' | 'monthly' | 'semester'
+  student,
+  studentReports = {},
+  semesterEntry = null,
+  selectedDay,
+  weekDays = [],
+  monthKey,
+  classTeachers = [],
+  fallbackName = '',
+}) {
+  const counts = new Map();
+  let noteAuthor = '';
+
+  const addFiller = (name, updatedAt) => {
+    const clean = String(name || '').trim();
+    if (!clean) return;
+    const ts = updatedAt ? new Date(updatedAt).getTime() || 0 : 0;
+    const prev = counts.get(clean);
+    if (!prev) {
+      counts.set(clean, { count: 1, lastTs: ts });
+    } else {
+      counts.set(clean, { count: prev.count + 1, lastTs: Math.max(prev.lastTs, ts) });
+    }
+  };
+
+  if (period === 'semester') {
+    const habits = semesterEntry?.habits || {};
+    for (const h of HABITS) {
+      const tEntry = getHabitSourceEntry(habits, h.id, 'teacher');
+      if (tEntry?.level > 0) addFiller(tEntry.filledBy, tEntry.updatedAt);
+    }
+    if (semesterEntry?.teacherNote?.trim() && semesterEntry?.teacherNoteBy?.trim()) {
+      noteAuthor = semesterEntry.teacherNoteBy.trim();
+    }
+  } else if (period === 'daily') {
+    const rep = studentReports[selectedDay];
+    const habits = rep?.habits || {};
+    for (const h of HABITS) {
+      const tEntry = getHabitSourceEntry(habits, h.id, 'teacher');
+      if (tEntry?.level > 0) addFiller(tEntry.filledBy, tEntry.updatedAt);
+    }
+    if (rep?.teacherNote?.trim() && rep?.teacherNoteBy?.trim()) {
+      noteAuthor = rep.teacherNoteBy.trim();
+    }
+  } else if (period === 'weekly') {
+    for (const wd of weekDays) {
+      const rep = studentReports[wd.dateKey];
+      if (!rep) continue;
+      for (const h of HABITS) {
+        const tEntry = getHabitSourceEntry(rep.habits, h.id, 'teacher');
+        if (tEntry?.level > 0) addFiller(tEntry.filledBy, tEntry.updatedAt);
+      }
+      if (rep.teacherNote?.trim() && rep.teacherNoteBy?.trim()) {
+        noteAuthor = rep.teacherNoteBy.trim();
+      }
+    }
+  } else if (period === 'monthly') {
+    const mk = monthKey || String(selectedDay || '').slice(0, 7);
+    const monthEntries = Object.entries(studentReports)
+      .filter(([dk]) => dk.startsWith(`${mk}-`))
+      .sort(([a], [b]) => a.localeCompare(b));
+    for (const [, rep] of monthEntries) {
+      for (const h of HABITS) {
+        const tEntry = getHabitSourceEntry(rep?.habits, h.id, 'teacher');
+        if (tEntry?.level > 0) addFiller(tEntry.filledBy, tEntry.updatedAt);
+      }
+      if (rep?.teacherNote?.trim() && rep?.teacherNoteBy?.trim()) {
+        noteAuthor = rep.teacherNoteBy.trim();
+      }
+    }
+  }
+
+  let chosen = '';
+  if (counts.size > 0) {
+    const ranked = Array.from(counts.entries()).sort(([nameA, a], [nameB, b]) => {
+      if (b.count !== a.count) return b.count - a.count;
+      const aIsNote = nameA === noteAuthor ? 1 : 0;
+      const bIsNote = nameB === noteAuthor ? 1 : 0;
+      if (bIsNote !== aIsNote) return bIsNote - aIsNote;
+      return b.lastTs - a.lastTs;
+    });
+    chosen = ranked[0][0];
+  } else if (noteAuthor) {
+    chosen = noteAuthor;
+  }
+
+  const resolveFormalName = (rawName) => {
+    const needle = String(rawName || '').trim().toLowerCase();
+    if (!needle) return '';
+    const match = classTeachers.find(
+      (ct) =>
+        String(ct.name || '').trim().toLowerCase() === needle ||
+        String(ct.fullName || '').trim().toLowerCase() === needle
+    );
+    if (match) return String(match.fullName || match.name || '').trim();
+    return String(rawName || '').trim();
+  };
+
+  if (chosen) {
+    return resolveFormalName(chosen);
+  }
+
+  const onlyClassTeachers = classTeachers.filter(
+    (ct) => ct.role === 'teacher' && (!ct.classGroup || ct.classGroup === student?.classGroup)
+  );
+  if (onlyClassTeachers.length === 1) {
+    return String(onlyClassTeachers[0].fullName || onlyClassTeachers[0].name || '').trim();
+  }
+  if (fallbackName && !/^guru\s/i.test(fallbackName)) {
+    return String(fallbackName).trim();
+  }
+  return '';
+}
+
+export function getDriveFolderStructure(semesterKey, classGroup) {
+  const info = getSemesterInfo(semesterKey);
+  const semWord = info.semNum === 2 ? 'Genap' : 'Ganjil';
+  const semesterFolder = `Data 7 Kebiasaan Anak Indonesia Hebat Semester ${semWord} Tahun Ajaran ${info.academicYear}`;
+  const classSuffix =
+    String(classGroup || '')
+      .replace(/^(tk|kelas)\s*/i, '')
+      .trim() || 'Umum';
+  const classFolder = `Data Anak Kelas ${classSuffix}`;
+  return {
+    semesterFolder,
+    classFolder,
+    folderPath: `${semesterFolder}/${classFolder}`,
+  };
+}
+
+export function formatDrivePdfFilename(studentName, publishedDate = toDateKey(new Date())) {
+  const safeName =
+    String(studentName || 'Anak')
+      .normalize('NFKD')
+      .replace(/[^a-zA-Z0-9]/g, '') || 'Anak';
+  return `${safeName}_${publishedDate}.pdf`;
+}

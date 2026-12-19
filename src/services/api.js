@@ -104,6 +104,8 @@ export const api = {
     request('/api/reports', { method: 'POST', body: JSON.stringify(payload) }, token),
   saveSemesterReport: (token, payload) =>
     request('/api/semester-reports', { method: 'POST', body: JSON.stringify(payload) }, token),
+  uploadSemesterPdfToDrive: (token, payload) =>
+    request('/api/semester-reports/drive-upload', { method: 'POST', body: JSON.stringify(payload) }, token),
   syncBatch: (token, items) =>
     request('/api/reports/batch', { method: 'POST', body: JSON.stringify({ items }) }, token),
   getMessages: (token) => request('/api/messages', { method: 'GET' }, token),

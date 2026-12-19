@@ -14,6 +14,7 @@ export function TeacherHomePage({
   students,
   reports,
   semesterReports = {},
+  driveConfigured = false,
   mode = 'daily', // 'daily' | 'semester'
   onChangeMode,
   dateKey,
@@ -22,9 +23,12 @@ export function TeacherHomePage({
   onChangeSemesterKey,
   onSelectStudentForInput,
   onSelectStudentForSemester,
+  onArchiveSemesterToDrive,
 }) {
   const { settings, speak, t } = useUDL();
   const [filter, setFilter] = useState('all'); // 'all' | 'incomplete' | 'attention'
+  const [batchProgress, setBatchProgress] = useState(null); // { done, total, currentName }
+  const [batchResult, setBatchResult] = useState(null); // { okCount, skippedCount, failMsg }
 
   const semesterOptions = useMemo(() => {
     const existingKeys = [];
@@ -48,9 +52,62 @@ export function TeacherHomePage({
         (h) => (getHabitSourceEntry(habitsMap, h.id, 'parent')?.level || 0) > 0
       ).length;
       const statusType = teacherFilled === 7 ? 'complete' : teacherFilled > 0 ? 'partial' : 'none';
-      return { student: s, teacherFilled, parentFilled, statusType };
+      const driveArchive =
+        mode === 'semester' ? semesterReports[s.id]?.[semesterKey]?.driveArchive || null : null;
+      return {
+        student: s,
+        teacherFilled,
+        parentFilled,
+        statusType,
+        bothComplete: teacherFilled === 7 && parentFilled === 7,
+        driveArchive,
+      };
     });
   }, [students, reports, semesterReports, mode, dateKey, semesterKey]);
+
+  const readyForDriveList = useMemo(
+    () => studentSummaries.filter((x) => x.bothComplete),
+    [studentSummaries]
+  );
+
+  const handleBatchArchiveDrive = async () => {
+    if (!onArchiveSemesterToDrive || batchProgress) return;
+    setBatchResult(null);
+    if (readyForDriveList.length === 0) {
+      setBatchResult({
+        okCount: 0,
+        skippedCount: studentSummaries.length,
+        failMsg:
+          'Belum ada anak yang lengkap pengisian 7 kebiasaan Rumah (Wali) dan Sekolah (Guru) untuk semester ini. Lengkapi keduanya terlebih dahulu sebelum mengarsipkan ke Google Drive.',
+      });
+      return;
+    }
+
+    let okCount = 0;
+    let failMsg = '';
+    const total = readyForDriveList.length;
+    for (let i = 0; i < total; i += 1) {
+      const item = readyForDriveList[i];
+      setBatchProgress({ done: i, total, currentName: item.student.name });
+      const res = await onArchiveSemesterToDrive({
+        student: item.student,
+        semesterKey,
+        silent: true,
+      });
+      if (res?.ok) {
+        okCount += 1;
+      } else {
+        failMsg = res?.error || 'Gagal mengunggah ke Google Drive.';
+        break;
+      }
+    }
+    setBatchProgress(null);
+    setBatchResult({
+      okCount,
+      skippedCount: studentSummaries.length - total,
+      failMsg,
+    });
+  };
 
   const totalCount = students.length;
   const completeCount = studentSummaries.filter((x) => x.statusType === 'complete').length;
@@ -215,6 +272,72 @@ export function TeacherHomePage({
         <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{t.remainingChildren(incompleteCount)}</div>
       </div>
 
+      {/* Tombol Arsip Massal ke Google Drive saat mode Rekap Semester */}
+      {mode === 'semester' && onArchiveSemesterToDrive && (
+        <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: '0.875rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                Arsip Google Drive ({semesterInfo.shortLabel})
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Siap diarsipkan (Rumah 7/7 &amp; Sekolah 7/7): <strong>{readyForDriveList.length} dari {totalCount} anak</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleBatchArchiveDrive}
+              disabled={Boolean(batchProgress)}
+              className="btn-secondary"
+              style={{ minHeight: 44, padding: '0 14px', fontSize: '0.8125rem' }}
+            >
+              <AppIcon name="upload" size={16} />
+              <span>
+                {batchProgress
+                  ? `Mengarsipkan ${batchProgress.done + 1}/${batchProgress.total}...`
+                  : 'Arsipkan Semua ke Drive'}
+              </span>
+            </button>
+          </div>
+
+          {!driveConfigured && (
+            <div style={{ fontSize: '0.75rem', color: '#92400E', background: '#FEF3C7', padding: '6px 10px', borderRadius: 10, fontWeight: 700 }}>
+              Integrasi Google Drive belum dihubungkan (admin perlu mengisi GDRIVE_WEBHOOK_URL &amp; GDRIVE_SECRET).
+            </div>
+          )}
+
+          {batchProgress && (
+            <div role="status" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary-deep)' }}>
+              Sedang membuat &amp; mengunggah PDF {batchProgress.currentName}...
+            </div>
+          )}
+
+          {batchResult && (
+            <div
+              role={batchResult.failMsg ? 'alert' : 'status'}
+              style={{
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                padding: '8px 10px',
+                borderRadius: 10,
+                background: batchResult.failMsg ? '#FEE2E2' : '#ECFDF5',
+                color: batchResult.failMsg ? '#991B1B' : '#065F46',
+              }}
+            >
+              {batchResult.okCount > 0 && (
+                <div>
+                  Berhasil mengarsipkan {batchResult.okCount} anak ke Google Drive.
+                  {batchResult.skippedCount > 0
+                    ? ` (${batchResult.skippedCount} anak dilewati karena data Rumah/Sekolah belum lengkap 7/7.)`
+                    : ''}
+                </div>
+              )}
+              {batchResult.failMsg && <div>{batchResult.failMsg}</div>}
+            </div>
+          )}
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 6 }}>
         {[
           { id: 'all', label: `${t.filterAll} ${totalCount}` },
@@ -247,7 +370,7 @@ export function TeacherHomePage({
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {filteredList.map(({ student: s, teacherFilled, parentFilled, statusType }) => {
+        {filteredList.map(({ student: s, teacherFilled, parentFilled, statusType, driveArchive }) => {
           const badge =
             statusType === 'complete'
               ? { label: t.statusComplete, icon: 'check', bg: '#CDEBD6', fg: '#0B4F2F' }
@@ -305,6 +428,7 @@ export function TeacherHomePage({
                 <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                   {mode === 'semester' ? `Sem ${semesterInfo.semNum} · ` : ''}
                   Sekolah: {teacherFilled}/7 · Rumah: {parentFilled}/7
+                  {driveArchive ? ' · Drive ✓' : ''}
                   {s.attention ? ' · Perlu perhatian' : ''}
                 </div>
               </div>

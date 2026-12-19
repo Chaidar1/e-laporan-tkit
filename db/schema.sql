@@ -88,6 +88,11 @@ CREATE TABLE IF NOT EXISTS semester_reports (
   teacher_note TEXT NOT NULL DEFAULT '',
   teacher_note_by TEXT NOT NULL DEFAULT '',
   parent_note TEXT NOT NULL DEFAULT '',
+  drive_file_id TEXT NOT NULL DEFAULT '',
+  drive_file_url TEXT NOT NULL DEFAULT '',
+  drive_file_name TEXT NOT NULL DEFAULT '',
+  drive_uploaded_at TIMESTAMPTZ,
+  drive_uploaded_by TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (student_id, semester_key)
 );
@@ -145,6 +150,11 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio TEXT NOT NULL DEFAULT '';
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_duration INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE day_reports ADD COLUMN IF NOT EXISTS teacher_note_by TEXT NOT NULL DEFAULT '';
 ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS teacher_note_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_file_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_file_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_file_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_uploaded_at TIMESTAMPTZ;
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_uploaded_by TEXT NOT NULL DEFAULT '';
 
 -- Migrasi source (parent vs teacher) pada report_habits
 ALTER TABLE report_habits ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'teacher';

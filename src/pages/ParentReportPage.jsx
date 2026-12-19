@@ -11,11 +11,12 @@ import {
   getSemesterKeyFromDate,
   getSemesterOptions,
   getWeekDates,
+  resolveSigningTeacherName,
   toDateKey,
 } from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
-import { ReportPrintDocument, resolveClassTeacherSignName } from '../components/SemesterPrintReport';
+import { ReportPrintDocument } from '../components/SemesterPrintReport';
 import { PrintBlockedAlertModal } from '../components/PrintBlockedAlertModal';
 import { useUDL } from '../context/UDLContext';
 
@@ -54,17 +55,24 @@ export function ParentReportPage({
     () => computeSemesterDailySuggestions(studentReports, semesterKey, 'parent'),
     [studentReports, semesterKey]
   );
+  const todayKey = toDateKey(new Date());
+  const weekDays = useMemo(() => getWeekDates(dateKey), [dateKey]);
+  const monthKey = useMemo(() => String(selectedDay || dateKey).slice(0, 7), [selectedDay, dateKey]);
   const teacherSignName = useMemo(
     () =>
-      resolveClassTeacherSignName({
+      resolveSigningTeacherName({
+        period,
         student,
+        studentReports,
+        semesterEntry,
+        selectedDay,
+        weekDays,
+        monthKey,
         classTeachers,
         fallbackName: teacherName,
       }),
-    [student, classTeachers, teacherName]
+    [period, student, studentReports, semesterEntry, selectedDay, weekDays, monthKey, classTeachers, teacherName]
   );
-  const todayKey = toDateKey(new Date());
-  const weekDays = useMemo(() => getWeekDates(dateKey), [dateKey]);
 
   const weekRangeLabel = `${weekDays[0].dayNum}–${weekDays[6].dayNum} · ${student.name}`;
   const latestNoteEntry = useMemo(() => {
@@ -127,8 +135,6 @@ export function ParentReportPage({
     }
     return { background: '#FFFFFF', border: `2px solid ${color}`, title: t.habitStatus.empty };
   };
-
-  const monthKey = useMemo(() => String(selectedDay || dateKey).slice(0, 7), [selectedDay, dateKey]);
 
   // Monthly aggregation strictly for the active month per selected source
   const monthlyStats = useMemo(() => {

@@ -1,8 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { evaluateReportCompleteness, getSemesterInfo, getSemesterOptions } from '../data/habits';
+import {
+  evaluateReportCompleteness,
+  formatDrivePdfFilename,
+  getDriveFolderStructure,
+  getSemesterInfo,
+  getSemesterOptions,
+  resolveSigningTeacherName,
+  toDateKey,
+} from '../data/habits';
+import { generateSemesterPdf } from '../utils/semesterPdf';
 import { AppIcon } from '../components/Icons';
 import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
-import { SemesterPrintReport, resolveClassTeacherSignName } from '../components/SemesterPrintReport';
+import { SemesterPrintReport } from '../components/SemesterPrintReport';
 import { PrintBlockedAlertModal } from '../components/PrintBlockedAlertModal';
 import { useUDL } from '../context/UDLContext';
 
@@ -17,12 +26,18 @@ export function TeacherSemesterInputPage({
   principalName,
   teacherFullName,
   classTeachers,
+  driveConfigured = false,
   dateKey,
   onBack,
   onSaveSemesterReport,
+  onArchiveSemesterToDrive,
 }) {
   const { settings, speak } = useUDL();
   const [showPrintBlocked, setShowPrintBlocked] = useState(false);
+  const [uploadingDrive, setUploadingDrive] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [driveStatusMsg, setDriveStatusMsg] = useState('');
+  const [driveErrorMsg, setDriveErrorMsg] = useState('');
 
   const studentSemMap = semesterReports[student.id] || {};
   const semesterEntry = studentSemMap[semesterKey] || {
@@ -46,6 +61,13 @@ export function TeacherSemesterInputPage({
     [semesterEntry, semesterKey]
   );
 
+  const driveFolder = useMemo(
+    () => getDriveFolderStructure(semesterKey, student.classGroup),
+    [semesterKey, student.classGroup]
+  );
+  const todayStr = toDateKey(new Date());
+  const previewFileName = formatDrivePdfFilename(student.name, todayStr);
+
   const handleTryPrint = () => {
     if (!completeness.canPrint) {
       setShowPrintBlocked(true);
@@ -55,14 +77,64 @@ export function TeacherSemesterInputPage({
     window.print();
   };
 
+  const handleDownloadPdf = async () => {
+    if (!completeness.canPrint) {
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    setDownloadingPdf(true);
+    setDriveErrorMsg('');
+    try {
+      const pdf = await generateSemesterPdf({
+        school,
+        student,
+        semesterKey,
+        semesterEntry,
+        principalName,
+        teacherSignName,
+        publishedDate: todayStr,
+      });
+      pdf.download();
+    } catch (err) {
+      setDriveErrorMsg(err?.message || 'Gagal membuat file PDF.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleUploadDrive = async () => {
+    if (!completeness.canPrint) {
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    if (!onArchiveSemesterToDrive) return;
+    setUploadingDrive(true);
+    setDriveErrorMsg('');
+    setDriveStatusMsg('');
+    try {
+      const res = await onArchiveSemesterToDrive({ student, semesterKey });
+      if (res?.ok) {
+        setDriveStatusMsg(`Tersimpan ke Google Drive: ${res.drive?.folderPath}/${res.drive?.fileName}`);
+      } else if (res?.error) {
+        setDriveErrorMsg(res.error);
+      }
+    } finally {
+      setUploadingDrive(false);
+    }
+  };
+
   const teacherSignName = useMemo(
     () =>
-      resolveClassTeacherSignName({
+      resolveSigningTeacherName({
+        period: 'semester',
         student,
+        semesterEntry,
         classTeachers,
         fallbackName: user.role === 'teacher' ? teacherFullName || user.name : '',
       }),
-    [student, classTeachers, user.role, user.name, teacherFullName]
+    [student, semesterEntry, classTeachers, user.role, user.name, teacherFullName]
   );
 
   return (
@@ -174,6 +246,92 @@ export function TeacherSemesterInputPage({
             Wali Murid: <strong>{student.parentName}</strong> · Kepala Sekolah di PDF:{' '}
             <strong>{principalName || 'Belum ada akun Kepala Sekolah aktif'}</strong>
           </div>
+        </div>
+
+        {/* Kartu Arsip PDF & Google Drive */}
+        <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: '0.875rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+            Arsip PDF &amp; Google Drive
+          </div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+            <div>
+              <strong>Folder:</strong> {driveFolder.semesterFolder} / {driveFolder.classFolder}
+            </div>
+            <div>
+              <strong>Nama file:</strong> {previewFileName}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleUploadDrive}
+              disabled={uploadingDrive}
+              className="btn-primary"
+              style={{ flex: 1.4, minHeight: 46, fontSize: '0.875rem' }}
+            >
+              <AppIcon name="upload" size={18} />
+              <span>{uploadingDrive ? 'Mengunggah...' : 'Simpan ke Google Drive'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={downloadingPdf}
+              className="btn-secondary"
+              style={{ flex: 1, minHeight: 46, fontSize: '0.875rem' }}
+            >
+              <AppIcon name="download" size={18} />
+              <span>{downloadingPdf ? 'Membuat...' : 'Unduh PDF'}</span>
+            </button>
+          </div>
+
+          {!driveConfigured && (
+            <div style={{ fontSize: '0.75rem', color: '#92400E', background: '#FEF3C7', padding: '6px 10px', borderRadius: 10, fontWeight: 700 }}>
+              Google Drive belum dihubungkan di server (atur GDRIVE_WEBHOOK_URL &amp; GDRIVE_SECRET). Tombol Unduh PDF tetap dapat dipakai.
+            </div>
+          )}
+
+          {semesterEntry.driveArchive?.fileUrl && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+                background: '#ECFDF5',
+                border: '1.5px solid #10B981',
+                borderRadius: 10,
+                padding: '8px 10px',
+                fontSize: '0.78rem',
+                color: '#065F46',
+                fontWeight: 700,
+              }}
+            >
+              <span>
+                Tersimpan di Drive: <strong>{semesterEntry.driveArchive.fileName}</strong>
+              </span>
+              <a
+                href={semesterEntry.driveArchive.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: '#047857', fontWeight: 800, textDecoration: 'underline' }}
+              >
+                Buka di Drive
+              </a>
+            </div>
+          )}
+
+          {driveStatusMsg && (
+            <div role="status" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#065F46' }}>
+              {driveStatusMsg}
+            </div>
+          )}
+          {driveErrorMsg && (
+            <div role="alert" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#991B1B', background: '#FEE2E2', padding: '8px 10px', borderRadius: 10 }}>
+              {driveErrorMsg}
+            </div>
+          )}
         </div>
 
         {/* Catatan refleksi rumah jika wali sudah mengisi */}

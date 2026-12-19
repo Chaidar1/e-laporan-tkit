@@ -13,6 +13,7 @@ import {
   setOfflineQueue,
 } from './services/api';
 import { BottomNav } from './components/BottomNav';
+import { MascotGuide } from './components/MascotGuide';
 import { UDLScreen } from './components/UDLModal';
 import { UDLGuideScreen } from './components/UDLGuideScreen';
 import { LoginPage } from './pages/LoginPage';
@@ -1007,11 +1008,23 @@ export function App() {
   }
 
   const isWideAdmin = session?.user?.role === 'admin' && !showUDL && !showGuide;
+  const hasVisibleBottomNav = Boolean(
+    session?.token &&
+      boot.school &&
+      !showUDL &&
+      !showGuide &&
+      !((session.user.role === 'teacher' || session.user.role === 'principal') && (inputStudentId || semesterStudentId))
+  );
 
   return (
     <div className="app-viewport">
       <div className={`app-shell${isWideAdmin ? ' wide-shell' : ''}`}>
         {content}
+        <MascotGuide
+          hasBottomNav={hasVisibleBottomNav}
+          userName={session?.user?.name || ''}
+          role={session?.user?.role || ''}
+        />
         {toast && (
           <div
             role="status"

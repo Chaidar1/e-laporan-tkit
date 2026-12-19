@@ -244,7 +244,7 @@ html[data-simple-mode='true'] .app-shell {
 
 .scroll-content {
   flex: 1;
-  padding: 16px 14px 24px;
+  padding: 16px 14px 118px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -253,13 +253,19 @@ html[data-simple-mode='true'] .app-shell {
 
 @media (min-width: 420px) {
   .scroll-content {
-    padding: 18px 18px 26px;
+    padding: 18px 18px 124px;
   }
 }
 
 @media (min-width: 640px) {
   .scroll-content {
-    padding: 22px 24px 28px;
+    padding: 22px 24px 128px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .scroll-content {
+    padding: 22px 24px 36px;
   }
 }
 
@@ -699,6 +705,294 @@ html[data-simple-mode='true'] .hide-in-simple {
 
 .print-only {
   display: none;
+}
+
+/* =========================================================================
+   Karakter Pemandu & Maskot Full-Body TK IT Ar-Rahman Al-Ikhlas
+   ========================================================================= */
+.mascot-dock {
+  position: fixed;
+  right: 8px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.mascot-dock.has-bottom-nav {
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+  .mascot-dock {
+    right: 16px;
+    bottom: 20px;
+  }
+  .mascot-dock.has-bottom-nav {
+    bottom: 84px;
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Di layar laptop/desktop, maskot berdiri manis di sudut kanan luar kartu tanpa menutupi konten sedikit pun */
+  .mascot-dock,
+  .mascot-dock.has-bottom-nav {
+    right: 22px;
+    bottom: 20px;
+  }
+}
+
+.mascot-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+
+.mascot-figure-btn {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0;
+  border-radius: 18px;
+}
+
+.mascot-img {
+  height: 100px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 6px 12px rgba(15, 118, 110, 0.22));
+  transform-origin: bottom center;
+  transition: transform 0.2s ease;
+}
+
+@media (min-width: 640px) {
+  .mascot-img {
+    height: 118px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .mascot-img {
+    height: 152px;
+  }
+}
+
+.mascot-img.idle {
+  animation: mascotBreath 3.6s ease-in-out infinite;
+}
+
+.mascot-img.talking {
+  animation: mascotTalk 0.55s ease-in-out infinite;
+  filter: drop-shadow(0 8px 16px rgba(13, 148, 136, 0.34));
+}
+
+.mascot-figure-btn:hover .mascot-img {
+  transform: scale(1.05);
+}
+
+.mascot-shadow {
+  width: 52px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(11, 79, 74, 0.28) 0%, transparent 72%);
+}
+
+@media (min-width: 1024px) {
+  .mascot-shadow {
+    width: 74px;
+    height: 10px;
+  }
+}
+
+.mascot-speak-badge {
+  position: absolute;
+  top: 2px;
+  left: -4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--primary-gradient);
+  border: 2px solid #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(13, 148, 136, 0.35);
+  z-index: 2;
+  animation: mascotPulse 1.1s ease-in-out infinite;
+}
+
+.mascot-min-btn {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border-card);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  opacity: 0.85;
+}
+
+.mascot-min-btn:hover {
+  opacity: 1;
+  background: var(--bg-amber);
+  color: var(--text-amber);
+}
+
+.mascot-mini-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 6px;
+  min-height: 42px;
+  border-radius: 999px;
+  border: 2px solid var(--primary);
+  background: var(--bg-card);
+  color: var(--primary-deep);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(13, 148, 136, 0.22);
+}
+
+.mascot-bubble {
+  pointer-events: auto;
+  max-width: min(240px, calc(100vw - 24px));
+  background: var(--bg-card);
+  border: 2px solid var(--primary);
+  border-radius: 18px 18px 4px 18px;
+  padding: 9px 11px;
+  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mascot-bubble-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mascot-bubble-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--primary-deep);
+}
+
+.mascot-bubble-text {
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: var(--text-main);
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mascot-stop-btn {
+  border: 1.5px solid #DC2626;
+  background: #FEE2E2;
+  color: #991B1B;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.mascot-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.mascot-wave i {
+  display: block;
+  width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+
+.mascot-wave.active i:nth-child(1) {
+  animation: mascotWaveBar 0.55s ease-in-out infinite;
+}
+.mascot-wave.active i:nth-child(2) {
+  animation: mascotWaveBar 0.55s ease-in-out 0.15s infinite;
+}
+.mascot-wave.active i:nth-child(3) {
+  animation: mascotWaveBar 0.55s ease-in-out 0.3s infinite;
+}
+
+@keyframes mascotBreath {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.015);
+  }
+}
+
+@keyframes mascotTalk {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg) scale(1.02);
+  }
+  30% {
+    transform: translateY(-4px) rotate(-1.6deg) scale(1.045);
+  }
+  70% {
+    transform: translateY(-2px) rotate(1.6deg) scale(1.03);
+  }
+}
+
+@keyframes mascotPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes mascotWaveBar {
+  0%, 100% {
+    height: 4px;
+  }
+  50% {
+    height: 12px;
+  }
 }
 
 @media print {

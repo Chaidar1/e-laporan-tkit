@@ -183,6 +183,53 @@ export function UDLScreen({ onBack }) {
             gap: 8,
           }}
         >
+          <div style={{ fontSize: '1rem', fontWeight: 800 }}>Karakter Suara Pemandu</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {[
+              { id: 'ceria', label: 'Ceria TK' },
+              { id: 'lembut', label: 'Ramah Lembut' },
+              { id: 'alami', label: 'Alami' },
+            ].map((vs) => {
+              const active = (settings.voiceStyle || 'ceria') === vs.id;
+              return (
+                <button
+                  key={vs.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    updateSetting('voiceStyle', vs.id);
+                    setTimeout(() => {
+                      speak(`Assalamu'alaikum! Ini contoh suara pemandu ${vs.label} TK IT Ar-Rahman Al-Ikhlas.`);
+                    }, 60);
+                  }}
+                  style={{
+                    flex: 1,
+                    minHeight: 44,
+                    borderRadius: 12,
+                    border: `2px solid ${active ? 'var(--primary)' : 'var(--border-input)'}`,
+                    background: active ? 'var(--primary)' : 'var(--bg-card)',
+                    color: active ? 'var(--primary-text)' : 'var(--text-main)',
+                    fontSize: '0.84rem',
+                    fontWeight: active ? 800 : 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {vs.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div
+          style={{
+            padding: '12px 14px',
+            borderBottom: '2px solid var(--border-divider)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
           <div style={{ fontSize: '1rem', fontWeight: 800 }}>{t.colorTheme}</div>
           <div style={{ display: 'flex', gap: 6 }}>
             {themes.map((th) => {

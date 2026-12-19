@@ -120,8 +120,34 @@ function toSafeStudent(row) {
     afg: row.afg,
     photo: row.photo || '',
     attention: Boolean(row.attention),
+    isActive: row.is_active !== false,
     reminderTime: row.reminder_time,
     reminderEnabled: Boolean(row.reminder_enabled),
+  };
+}
+
+function toSafeTeacher(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    fullName: row.full_name,
+    role: 'teacher',
+    classGroup: row.class_group,
+    phone: row.phone,
+    isActive: row.is_active !== false,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+  };
+}
+
+function toSafeAdmin(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    fullName: row.full_name,
+    role: 'admin',
+    phone: row.phone,
+    isActive: row.is_active !== false,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
   };
 }
 
@@ -153,7 +179,7 @@ function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': CORS_ORIGIN,
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   };
 }
 
@@ -317,6 +343,40 @@ async function getTeacher(teacherId) {
     [teacherId]
   );
   return rows[0] || null;
+}
+
+async function getAdmin(adminId) {
+  const { rows } = await query(
+    `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn
+     FROM admins a
+     JOIN schools sc ON sc.id = a.school_id
+     WHERE a.id = $1`,
+    [adminId]
+  );
+  return rows[0] || null;
+}
+
+async function requireAdmin(req) {
+  const session = await requireSession(req);
+  if (session.role !== 'admin') throw new HttpError(403, 'Akses khusus admin.');
+  const admin = await getAdmin(session.userId);
+  if (!admin || admin.is_active === false) {
+    throw new HttpError(403, 'Akun admin tidak aktif.');
+  }
+  return { session, admin };
+}
+
+async function assertPhoneAvailable(phone, excludeId = null) {
+  const dup = await query(
+    `SELECT id FROM students WHERE phone = $1
+     UNION ALL
+     SELECT id FROM teachers WHERE phone = $1
+     UNION ALL
+     SELECT id FROM admins WHERE phone = $1`,
+    [phone]
+  );
+  const conflict = dup.rows.find((r) => r.id !== excludeId);
+  if (conflict) throw new HttpError(409, 'Nomor HP sudah terdaftar pada akun lain.');
 }
 
 async function getAllowedStudents(session) {
@@ -582,7 +642,7 @@ async function handleLogin(req, res) {
   const phone = cleanPhone(body.phone);
   const pin = String(body.pin ?? '').trim();
 
-  if (role !== 'teacher' && role !== 'parent') {
+  if (role !== 'teacher' && role !== 'parent' && role !== 'admin') {
     throw new HttpError(400, 'Peran masuk tidak valid.');
   }
   if (!phone || !pin) {
@@ -592,6 +652,37 @@ async function handleLogin(req, res) {
   const attemptKey = getAttemptKey(req, role, phone);
   if (isLoginBlocked(attemptKey)) {
     throw new HttpError(429, 'Terlalu banyak percobaan masuk. Coba lagi beberapa menit lagi.');
+  }
+
+  if (role === 'admin') {
+    const { rows } = await query(
+      `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn
+       FROM admins a
+       JOIN schools sc ON sc.id = a.school_id
+       WHERE a.phone = $1`,
+      [phone]
+    );
+    const admin = rows[0];
+    if (!admin || !verifyPin(pin, admin.pin_hash)) {
+      recordLoginFailure(attemptKey);
+      throw new HttpError(401, 'Nomor HP atau PIN admin tidak cocok.');
+    }
+    if (admin.is_active === false) {
+      throw new HttpError(403, 'Akun admin ini sedang dinonaktifkan.');
+    }
+    loginAttempts.delete(attemptKey);
+    const token = await createSession('admin', admin.id, null);
+    return sendJson(res, 200, {
+      token,
+      user: {
+        id: admin.id,
+        role: 'admin',
+        name: admin.name,
+        fullName: admin.full_name,
+        phone: admin.phone,
+      },
+      school: { name: admin.school_name, npsn: admin.school_npsn },
+    });
   }
 
   if (role === 'teacher') {
@@ -606,6 +697,9 @@ async function handleLogin(req, res) {
     if (!teacher || !verifyPin(pin, teacher.pin_hash)) {
       recordLoginFailure(attemptKey);
       throw new HttpError(401, 'Nomor HP atau PIN guru tidak cocok.');
+    }
+    if (teacher.is_active === false) {
+      throw new HttpError(403, 'Akun guru sedang dinonaktifkan. Hubungi admin sekolah.');
     }
     loginAttempts.delete(attemptKey);
     const token = await createSession('teacher', teacher.id, teacher.class_group);
@@ -635,6 +729,9 @@ async function handleLogin(req, res) {
     recordLoginFailure(attemptKey);
     throw new HttpError(401, 'Nomor HP atau PIN wali murid tidak cocok.');
   }
+  if (student.is_active === false) {
+    throw new HttpError(403, 'Akun wali murid sedang dinonaktifkan. Hubungi admin sekolah.');
+  }
   loginAttempts.delete(attemptKey);
   const token = await createSession('parent', student.id, student.class_group);
   return sendJson(res, 200, {
@@ -653,6 +750,40 @@ async function handleLogin(req, res) {
 
 async function handleBootstrap(req, res) {
   const session = await requireSession(req);
+
+  if (session.role === 'admin') {
+    const admin = await getAdmin(session.userId);
+    if (!admin || admin.is_active === false) throw new HttpError(403, 'Akun admin tidak aktif.');
+
+    const teachersRes = await query(
+      'SELECT * FROM teachers WHERE school_id = $1 ORDER BY name ASC',
+      [admin.school_id]
+    );
+    const adminsRes = await query(
+      'SELECT * FROM admins WHERE school_id = $1 ORDER BY name ASC',
+      [admin.school_id]
+    );
+    const studentsRes = await query(
+      'SELECT * FROM students WHERE school_id = $1 ORDER BY class_group ASC, name ASC',
+      [admin.school_id]
+    );
+    const students = studentsRes.rows.map(toSafeStudent);
+    const studentIds = students.map((s) => s.id);
+    const reports = await buildReports(studentIds);
+
+    return sendJson(res, 200, {
+      school: {
+        name: admin.school_name,
+        npsn: admin.school_npsn,
+      },
+      teacherName: admin.name,
+      teachers: teachersRes.rows.map(toSafeTeacher),
+      admins: adminsRes.rows.map(toSafeAdmin),
+      students,
+      reports,
+      messages: [],
+    });
+  }
 
   if (session.role === 'parent') {
     const { rows } = await query(
@@ -972,6 +1103,222 @@ async function handleUpdateStudent(req, res, studentId) {
 }
 
 // ---------------------------------------------------------------------------
+// Admin Handlers (Kelola Akun & Data Siswa)
+// ---------------------------------------------------------------------------
+
+const STUDENT_PALETTES = [
+  ['#CFE2FF', '#124A9C'],
+  ['#FFD8C6', '#9A3412'],
+  ['#E3D8FF', '#5B2FB5'],
+  ['#BDE9E7', '#0B5F63'],
+  ['#FFE7B0', '#8A4B00'],
+  ['#CDEBD6', '#0B5D3B'],
+];
+
+async function handleAdminCreateAccount(req, res, overrideBody = null) {
+  const { admin } = await requireAdmin(req);
+  const body = overrideBody || (await readJsonBody(req));
+  const accountType = body.accountType;
+  const phone = cleanPhone(body.phone);
+  const pin = String(body.pin ?? '').trim();
+  const isActive = body.isActive !== false;
+
+  if (!['teacher', 'parent', 'admin'].includes(accountType)) {
+    throw new HttpError(400, 'Tipe akun tidak valid.');
+  }
+  if (!isValidPhone(phone)) throw new HttpError(400, 'Nomor HP tidak valid (8-15 digit angka).');
+  if (!isValidPin(pin)) throw new HttpError(400, 'PIN harus 6 angka.');
+
+  await assertPhoneAvailable(phone);
+  const pinHash = hashPin(pin);
+
+  if (accountType === 'admin') {
+    const name = assertString(body.name, 'Nama panggilan', { max: 120, allowEmpty: false }).trim();
+    const fullName = assertString(body.fullName || name, 'Nama lengkap', { max: 160, allowEmpty: false }).trim();
+    const id = `admin-${crypto.randomUUID()}`;
+    const { rows } = await query(
+      `INSERT INTO admins (id, school_id, name, full_name, role, phone, pin_hash, is_active)
+       VALUES ($1, $2, $3, $4, 'admin', $5, $6, $7)
+       RETURNING *`,
+      [id, admin.school_id, name, fullName, phone, pinHash, isActive]
+    );
+    return sendJson(res, 200, { ok: true, account: toSafeAdmin(rows[0]) });
+  }
+
+  if (accountType === 'teacher') {
+    const name = assertString(body.name, 'Nama panggilan guru', { max: 120, allowEmpty: false }).trim();
+    const fullName = assertString(body.fullName || name, 'Nama lengkap guru', { max: 160, allowEmpty: false }).trim();
+    const classGroup = assertString(body.classGroup || 'TK B', 'Kelompok/Kelas', { max: 40, allowEmpty: false }).trim();
+    const id = `teacher-${crypto.randomUUID()}`;
+    const { rows } = await query(
+      `INSERT INTO teachers (id, school_id, name, full_name, role, class_group, phone, pin_hash, is_active)
+       VALUES ($1, $2, $3, $4, 'teacher', $5, $6, $7, $8)
+       RETURNING *`,
+      [id, admin.school_id, name, fullName, classGroup, phone, pinHash, isActive]
+    );
+    return sendJson(res, 200, { ok: true, account: toSafeTeacher(rows[0]) });
+  }
+
+  // accountType === 'parent' (terhubung dengan data siswa)
+  const studentName = assertString(body.studentName || body.name, 'Nama anak', { max: 120, allowEmpty: false }).trim();
+  const parentName = assertString(body.parentName, 'Nama wali murid', { max: 120, allowEmpty: false }).trim();
+  const classGroup = assertString(body.classGroup || 'TK B', 'Kelompok/Kelas', { max: 40, allowEmpty: false }).trim();
+  const countRes = await query('SELECT count(*)::int AS n FROM students WHERE school_id = $1', [admin.school_id]);
+  const pal = STUDENT_PALETTES[countRes.rows[0].n % STUDENT_PALETTES.length];
+  const id = `stu-${crypto.randomUUID()}`;
+  const { rows } = await query(
+    `INSERT INTO students
+      (id, school_id, name, initials, class_group, parent_name, phone, pin_hash, abg, afg, attention, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     RETURNING *`,
+    [
+      id,
+      admin.school_id,
+      studentName,
+      makeInitials(studentName),
+      classGroup,
+      parentName,
+      phone,
+      pinHash,
+      pal[0],
+      pal[1],
+      Boolean(body.attention),
+      isActive,
+    ]
+  );
+  return sendJson(res, 200, { ok: true, student: toSafeStudent(rows[0]) });
+}
+
+async function handleAdminUpdateAccount(req, res, accountType, id) {
+  const { session, admin } = await requireAdmin(req);
+  if (!['teacher', 'parent', 'admin'].includes(accountType) || !id) {
+    throw new HttpError(400, 'Parameter akun tidak valid.');
+  }
+
+  const patch = await readJsonBody(req);
+
+  if (accountType === 'admin' && id === session.userId && patch.isActive === false) {
+    throw new HttpError(400, 'Tidak dapat menonaktifkan akun admin yang sedang dipakai.');
+  }
+
+  if (patch.phone !== undefined) {
+    const phone = cleanPhone(patch.phone);
+    if (!isValidPhone(phone)) throw new HttpError(400, 'Nomor HP tidak valid (8-15 digit angka).');
+    await assertPhoneAvailable(phone, id);
+    patch.phone = phone;
+  }
+
+  if (patch.pin !== undefined && patch.pin !== '') {
+    const pin = String(patch.pin).trim();
+    if (!isValidPin(pin)) throw new HttpError(400, 'PIN harus 6 angka.');
+    patch.pinHash = hashPin(pin);
+  }
+
+  if (accountType === 'admin') {
+    const updates = [];
+    const params = [];
+    const add = (col, val) => {
+      params.push(val);
+      updates.push(`${col} = $${params.length}`);
+    };
+    if (patch.name !== undefined) add('name', assertString(patch.name, 'Nama', { max: 120, allowEmpty: false }).trim());
+    if (patch.fullName !== undefined) add('full_name', assertString(patch.fullName, 'Nama lengkap', { max: 160, allowEmpty: false }).trim());
+    if (patch.phone !== undefined) add('phone', patch.phone);
+    if (patch.pinHash) add('pin_hash', patch.pinHash);
+    if (typeof patch.isActive === 'boolean') add('is_active', patch.isActive);
+    if (updates.length === 0) throw new HttpError(400, 'Tidak ada perubahan.');
+    params.push(id, admin.school_id);
+    const { rows } = await query(
+      `UPDATE admins SET ${updates.join(', ')}, updated_at = now()
+       WHERE id = $${params.length - 1} AND school_id = $${params.length} RETURNING *`,
+      params
+    );
+    if (rows.length === 0) throw new HttpError(404, 'Akun admin tidak ditemukan.');
+    if (patch.isActive === false) {
+      await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2', [id, 'admin']);
+    }
+    return sendJson(res, 200, { ok: true, account: toSafeAdmin(rows[0]) });
+  }
+
+  if (accountType === 'teacher') {
+    const updates = [];
+    const params = [];
+    const add = (col, val) => {
+      params.push(val);
+      updates.push(`${col} = $${params.length}`);
+    };
+    if (patch.name !== undefined) add('name', assertString(patch.name, 'Nama guru', { max: 120, allowEmpty: false }).trim());
+    if (patch.fullName !== undefined) add('full_name', assertString(patch.fullName, 'Nama lengkap', { max: 160, allowEmpty: false }).trim());
+    if (patch.classGroup !== undefined) add('class_group', assertString(patch.classGroup, 'Kelompok', { max: 40, allowEmpty: false }).trim());
+    if (patch.phone !== undefined) add('phone', patch.phone);
+    if (patch.pinHash) add('pin_hash', patch.pinHash);
+    if (typeof patch.isActive === 'boolean') add('is_active', patch.isActive);
+    if (updates.length === 0) throw new HttpError(400, 'Tidak ada perubahan.');
+    params.push(id, admin.school_id);
+    const { rows } = await query(
+      `UPDATE teachers SET ${updates.join(', ')}
+       WHERE id = $${params.length - 1} AND school_id = $${params.length} RETURNING *`,
+      params
+    );
+    if (rows.length === 0) throw new HttpError(404, 'Akun guru tidak ditemukan.');
+    if (patch.isActive === false) {
+      await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2', [id, 'teacher']);
+    }
+    return sendJson(res, 200, { ok: true, account: toSafeTeacher(rows[0]) });
+  }
+
+  // parent / student
+  const updates = [];
+  const params = [];
+  const add = (col, val) => {
+    params.push(val);
+    updates.push(`${col} = $${params.length}`);
+  };
+  if (patch.name !== undefined) {
+    const v = assertString(patch.name, 'Nama anak', { max: 120, allowEmpty: false }).trim();
+    add('name', v);
+    add('initials', makeInitials(v));
+  }
+  if (patch.parentName !== undefined) add('parent_name', assertString(patch.parentName, 'Nama wali', { max: 120, allowEmpty: false }).trim());
+  if (patch.classGroup !== undefined) add('class_group', assertString(patch.classGroup, 'Kelompok', { max: 40, allowEmpty: false }).trim());
+  if (patch.phone !== undefined) add('phone', patch.phone);
+  if (patch.pinHash) add('pin_hash', patch.pinHash);
+  if (typeof patch.attention === 'boolean') add('attention', patch.attention);
+  if (typeof patch.isActive === 'boolean') add('is_active', patch.isActive);
+  if (updates.length === 0) throw new HttpError(400, 'Tidak ada perubahan.');
+  params.push(id, admin.school_id);
+  const { rows } = await query(
+    `UPDATE students SET ${updates.join(', ')}, updated_at = now()
+     WHERE id = $${params.length - 1} AND school_id = $${params.length} RETURNING *`,
+    params
+  );
+  if (rows.length === 0) throw new HttpError(404, 'Data siswa / wali tidak ditemukan.');
+  if (patch.isActive === false) {
+    await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2', [id, 'parent']);
+  }
+  return sendJson(res, 200, { ok: true, student: toSafeStudent(rows[0]) });
+}
+
+async function handleAdminDeleteAccount(req, res, accountType, id) {
+  const { session, admin } = await requireAdmin(req);
+  if (!['teacher', 'parent', 'admin'].includes(accountType) || !id) {
+    throw new HttpError(400, 'Parameter akun tidak valid.');
+  }
+  if (accountType === 'admin' && id === session.userId) {
+    throw new HttpError(400, 'Tidak dapat menghapus akun admin yang sedang dipakai.');
+  }
+
+  const table = accountType === 'admin' ? 'admins' : accountType === 'teacher' ? 'teachers' : 'students';
+  const del = await query(
+    `DELETE FROM ${table} WHERE id = $1 AND school_id = $2 RETURNING id`,
+    [id, admin.school_id]
+  );
+  if (del.rows.length === 0) throw new HttpError(404, 'Data tidak ditemukan.');
+  await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2', [id, accountType]);
+  return sendJson(res, 200, { ok: true, id });
+}
+
+// ---------------------------------------------------------------------------
 // Server
 // ---------------------------------------------------------------------------
 
@@ -1041,6 +1388,37 @@ export async function handleRequest(req, res) {
       if (pathname.startsWith('/api/students/') && req.method === 'PATCH') {
         const studentId = decodeURIComponent(pathname.split('/').pop() || '');
         return await handleUpdateStudent(req, res, studentId);
+      }
+
+      if (pathname === '/api/admin/accounts' && req.method === 'POST') {
+        return await handleAdminCreateAccount(req, res);
+      }
+
+      if (pathname.startsWith('/api/admin/accounts/')) {
+        const parts = pathname.replace('/api/admin/accounts/', '').split('/');
+        const accountType = decodeURIComponent(parts[0] || '');
+        const id = decodeURIComponent(parts[1] || '');
+        if (req.method === 'PATCH') {
+          return await handleAdminUpdateAccount(req, res, accountType, id);
+        }
+        if (req.method === 'DELETE') {
+          return await handleAdminDeleteAccount(req, res, accountType, id);
+        }
+      }
+
+      if (pathname === '/api/admin/students' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        return await handleAdminCreateAccount(req, res, { ...body, accountType: 'parent' });
+      }
+
+      if (pathname.startsWith('/api/admin/students/')) {
+        const id = decodeURIComponent(pathname.replace('/api/admin/students/', ''));
+        if (req.method === 'PATCH') {
+          return await handleAdminUpdateAccount(req, res, 'parent', id);
+        }
+        if (req.method === 'DELETE') {
+          return await handleAdminDeleteAccount(req, res, 'parent', id);
+        }
       }
 
       throw new HttpError(404, 'Endpoint tidak ditemukan.');

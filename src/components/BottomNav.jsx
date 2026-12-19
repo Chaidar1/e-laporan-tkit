@@ -6,7 +6,14 @@ export function BottomNav({ role, activeTab, onChangeTab, unreadCount = 0 }) {
   const { t } = useUDL();
 
   const items =
-    role === 'teacher'
+    role === 'admin'
+      ? [
+          { id: 'home', label: 'Ringkasan', icon: 'home' },
+          { id: 'accounts', label: 'Akun', icon: 'profile' },
+          { id: 'students', label: 'Siswa', icon: 'people' },
+          { id: 'settings', label: t.nav.settings, icon: 'settings' },
+        ]
+      : role === 'teacher'
       ? [
           { id: 'home', label: t.nav.home, icon: 'home' },
           { id: 'messages', label: t.nav.messages, icon: 'message', badge: unreadCount },

@@ -8,6 +8,19 @@ CREATE TABLE IF NOT EXISTS schools (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS admins (
+  id TEXT PRIMARY KEY,
+  school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'admin' CHECK (role = 'admin'),
+  phone TEXT NOT NULL UNIQUE CHECK (phone ~ '^[0-9]+$'),
+  pin_hash TEXT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS teachers (
   id TEXT PRIMARY KEY,
   school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
@@ -17,6 +30,7 @@ CREATE TABLE IF NOT EXISTS teachers (
   class_group TEXT NOT NULL,
   phone TEXT NOT NULL UNIQUE CHECK (phone ~ '^[0-9]+$'),
   pin_hash TEXT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -33,6 +47,7 @@ CREATE TABLE IF NOT EXISTS students (
   afg TEXT NOT NULL DEFAULT '#124A9C',
   photo TEXT NOT NULL DEFAULT '',
   attention BOOLEAN NOT NULL DEFAULT FALSE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
   reminder_time TEXT NOT NULL DEFAULT '19:30',
   reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -78,7 +93,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_student_created ON messages (student_id,
 
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
-  role TEXT NOT NULL CHECK (role IN ('teacher', 'parent')),
+  role TEXT NOT NULL CHECK (role IN ('teacher', 'parent', 'admin')),
   user_id TEXT NOT NULL,
   class_group TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -86,3 +101,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions (expires_at);
+
+-- Migrasi aman untuk database yang sudah ada sebelumnya
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE students ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_role_check;
+ALTER TABLE sessions ADD CONSTRAINT sessions_role_check CHECK (role IN ('teacher', 'parent', 'admin'));

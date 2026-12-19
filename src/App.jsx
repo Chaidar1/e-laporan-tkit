@@ -15,6 +15,8 @@ import { BottomNav } from './components/BottomNav';
 import { UDLScreen } from './components/UDLModal';
 import { UDLGuideScreen } from './components/UDLGuideScreen';
 import { LoginPage } from './pages/LoginPage';
+import { AdminLoginPage } from './pages/AdminLoginPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { ParentHomePage } from './pages/ParentHomePage';
 import { ParentReportPage } from './pages/ParentReportPage';
 import { TeacherHomePage } from './pages/TeacherHomePage';
@@ -25,6 +27,8 @@ import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 const EMPTY_DATA = {
   school: null,
   teacherName: 'Guru',
+  teachers: [],
+  admins: [],
   students: [],
   reports: {},
   messages: [],
@@ -34,6 +38,8 @@ function normalizeBootstrap(data) {
   return {
     school: data.school || null,
     teacherName: data.teacherName || 'Guru',
+    teachers: Array.isArray(data.teachers) ? data.teachers : [],
+    admins: Array.isArray(data.admins) ? data.admins : [],
     students: Array.isArray(data.students) ? data.students : [],
     reports: data.reports || {},
     messages: Array.isArray(data.messages) ? data.messages : [],
@@ -44,6 +50,9 @@ export function App() {
   const { settings, speak } = useUDL();
 
   const [session, setSession] = useState(() => getSavedSession());
+  const [pathname, setPathname] = useState(() =>
+    typeof window === 'undefined' ? '/' : window.location.pathname
+  );
   const [boot, setBoot] = useState(() => {
     const saved = getSavedSession();
     const cached = getCachedData();
@@ -51,6 +60,8 @@ export function App() {
       return {
         school: cached.school,
         teacherName: cached.teacherName || 'Guru',
+        teachers: cached.teachers || [],
+        admins: cached.admins || [],
         students: cached.students || [],
         reports: cached.reports || {},
         messages: cached.messages || [],
@@ -75,6 +86,12 @@ export function App() {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 3800);
+  }, []);
+
+  useEffect(() => {
+    const handlePop = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
   }, []);
 
   useEffect(
@@ -392,6 +409,70 @@ export function App() {
   const handleOpenUDL = () => setShowUDL(true);
   const handleOpenGuide = () => setShowGuide(true);
 
+  const handleAdminCreateAccount = async (payload) => {
+    const res = await api.adminCreateAccount(session.token, payload);
+    if (res.account) {
+      if (payload.accountType === 'admin') {
+        setBoot((p) => ({ ...p, admins: [...p.admins, res.account] }));
+      } else if (payload.accountType === 'teacher') {
+        setBoot((p) => ({ ...p, teachers: [...p.teachers, res.account] }));
+      }
+    } else if (res.student) {
+      setBoot((p) => ({ ...p, students: [...p.students, res.student] }));
+    }
+    showToast('Akun baru berhasil dibuat.');
+  };
+
+  const handleAdminUpdateAccount = async (accountType, id, patch) => {
+    const res = await api.adminUpdateAccount(session.token, accountType, id, patch);
+    if (res.account) {
+      if (accountType === 'admin') {
+        setBoot((p) => ({ ...p, admins: p.admins.map((a) => (a.id === id ? res.account : a)) }));
+      } else if (accountType === 'teacher') {
+        setBoot((p) => ({ ...p, teachers: p.teachers.map((t) => (t.id === id ? res.account : t)) }));
+      }
+    } else if (res.student) {
+      setBoot((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? res.student : s)) }));
+    }
+    showToast('Perubahan akun berhasil disimpan.');
+  };
+
+  const handleAdminDeleteAccount = async (accountType, id) => {
+    await api.adminDeleteAccount(session.token, accountType, id);
+    if (accountType === 'admin') {
+      setBoot((p) => ({ ...p, admins: p.admins.filter((a) => a.id !== id) }));
+    } else if (accountType === 'teacher') {
+      setBoot((p) => ({ ...p, teachers: p.teachers.filter((t) => t.id !== id) }));
+    } else {
+      setBoot((p) => ({ ...p, students: p.students.filter((s) => s.id !== id) }));
+    }
+    showToast('Akun berhasil dihapus.');
+  };
+
+  const handleAdminCreateStudent = async (payload) => {
+    const res = await api.adminCreateStudent(session.token, payload);
+    if (res.student) {
+      setBoot((p) => ({ ...p, students: [...p.students, res.student] }));
+    }
+    showToast('Data siswa baru berhasil ditambahkan.');
+  };
+
+  const handleAdminUpdateStudent = async (id, patch) => {
+    const res = await api.adminUpdateStudent(session.token, id, patch);
+    if (res.student) {
+      setBoot((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? res.student : s)) }));
+    }
+    showToast('Data siswa berhasil diperbarui.');
+  };
+
+  const handleAdminDeleteStudent = async (id) => {
+    await api.adminDeleteStudent(session.token, id);
+    setBoot((p) => ({ ...p, students: p.students.filter((s) => s.id !== id) }));
+    showToast('Data siswa berhasil dihapus.');
+  };
+
+  const isAdminRoute = pathname.replace(/\/+$/, '') === '/login/admin';
+
   // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
@@ -422,7 +503,11 @@ export function App() {
             {authNotice}
           </div>
         )}
-        <LoginPage onLogin={handleLogin} onOpenUDL={handleOpenUDL} />
+        {isAdminRoute ? (
+          <AdminLoginPage onLogin={handleLogin} onOpenUDL={handleOpenUDL} />
+        ) : (
+          <LoginPage onLogin={handleLogin} onOpenUDL={handleOpenUDL} />
+        )}
       </>
     );
   } else if (!boot.school) {
@@ -481,7 +566,39 @@ export function App() {
       );
     } else {
       let page;
-      if (role === 'parent') {
+      if (role === 'admin') {
+        if (activeTab === 'settings') {
+          page = (
+            <ProfileSettingsPage
+              user={user}
+              school={boot.school}
+              onOpenUDL={handleOpenUDL}
+              onOpenGuide={handleOpenGuide}
+              onLogout={handleLogout}
+            />
+          );
+        } else {
+          page = (
+            <AdminDashboardPage
+              user={user}
+              school={boot.school}
+              teachers={boot.teachers}
+              admins={boot.admins}
+              students={boot.students}
+              reports={boot.reports}
+              dateKey={dateKey}
+              activeTab={activeTab}
+              onChangeTab={setActiveTab}
+              onCreateAccount={handleAdminCreateAccount}
+              onUpdateAccount={handleAdminUpdateAccount}
+              onDeleteAccount={handleAdminDeleteAccount}
+              onCreateStudent={handleAdminCreateStudent}
+              onUpdateStudent={handleAdminUpdateStudent}
+              onDeleteStudent={handleAdminDeleteStudent}
+            />
+          );
+        }
+      } else if (role === 'parent') {
         if (activeTab === 'report') {
           page = <ParentReportPage student={student} teacherName={boot.teacherName} reports={boot.reports} dateKey={dateKey} />;
         } else if (activeTab === 'messages') {

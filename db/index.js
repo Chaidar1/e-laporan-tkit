@@ -94,6 +94,13 @@ export async function initDb({ seed = true } = {}) {
         const { seedDatabase } = await import('./seed.js');
         await seedDatabase(client);
         console.log('[db] Database kosong terdeteksi: data awal berhasil di-seed.');
+      } else {
+        const adminRes = await client.query('SELECT 1 FROM admins LIMIT 1');
+        if (adminRes.rows.length === 0) {
+          const { seedDefaultAdmin } = await import('./seed.js');
+          await seedDefaultAdmin(client);
+          console.log('[db] Akun admin default berhasil ditambahkan.');
+        }
       }
     }
 

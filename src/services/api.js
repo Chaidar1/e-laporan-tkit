@@ -110,4 +110,16 @@ export const api = {
     request('/api/students', { method: 'POST', body: JSON.stringify(payload) }, token),
   updateStudent: (token, id, payload) =>
     request(`/api/students/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token),
+  adminCreateAccount: (token, payload) =>
+    request('/api/admin/accounts', { method: 'POST', body: JSON.stringify(payload) }, token),
+  adminUpdateAccount: (token, accountType, id, payload) =>
+    request(`/api/admin/accounts/${accountType}/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token),
+  adminDeleteAccount: (token, accountType, id) =>
+    request(`/api/admin/accounts/${accountType}/${id}`, { method: 'DELETE' }, token),
+  adminCreateStudent: (token, payload) =>
+    request('/api/admin/students', { method: 'POST', body: JSON.stringify(payload) }, token),
+  adminUpdateStudent: (token, id, payload) =>
+    request(`/api/admin/students/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token),
+  adminDeleteStudent: (token, id) =>
+    request(`/api/admin/students/${id}`, { method: 'DELETE' }, token),
 };

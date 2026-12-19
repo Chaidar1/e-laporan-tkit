@@ -34,18 +34,6 @@ export function LoginPage({ onLogin, onOpenUDL }) {
     }
   };
 
-  const fillDemo = (demoRole) => {
-    setRole(demoRole);
-    setError('');
-    if (demoRole === 'parent') {
-      setPhone('081234567890');
-      setPin('123456');
-    } else {
-      setPhone('081122334455');
-      setPin('654321');
-    }
-  };
-
   return (
     <div className="scroll-content" style={{ gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -310,46 +298,22 @@ export function LoginPage({ onLogin, onOpenUDL }) {
             {t.forgotPin}
           </button>
         </div>
-      </form>
 
-      <div
-        className="card-surface hide-in-simple"
-        style={{
-          padding: 12,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-        }}
-      >
-        <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--text-muted)' }}>
-          Akun Uji Coba Cepat (TK B):
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => fillDemo('parent')}
-            className="btn-pill-outline"
-            style={{ flex: 1, fontSize: '0.8125rem' }}
-          >
-            Isi Wali Murid (Bapak Cecep)
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemo('teacher')}
-            className="btn-pill-outline"
-            style={{ flex: 1, fontSize: '0.8125rem' }}
-          >
-            Isi Guru (Bu Rina)
-          </button>
-        </div>
         {showHelp && (
-          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 4 }}>
-            • Wali Murid (Bapak Cecep / Afnan): HP <strong>081234567890</strong> · PIN <strong>123456</strong>
-            <br />• Guru (Bu Rina): HP <strong>081122334455</strong> · PIN <strong>654321</strong>
-            <br />• Admin Sekolah TK IT Ar-Rahman Al-Ikhlas siap membantu reset PIN melalui Wali Kelas.
+          <div
+            role="status"
+            className="card-surface"
+            style={{
+              padding: 12,
+              fontSize: '0.875rem',
+              color: 'var(--text-muted)',
+              lineHeight: 1.45,
+            }}
+          >
+            Silakan hubungi <strong>Admin Sekolah TK IT Ar-Rahman Al-Ikhlas</strong> atau Wali Kelas Anda untuk melakukan reset PIN akun.
           </div>
         )}
-      </div>
+      </form>
     </div>
   );
 }

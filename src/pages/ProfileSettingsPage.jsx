@@ -31,7 +31,11 @@ export function ProfileSettingsPage({
     <div className="scroll-content" style={{ gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
-          {user.role === 'teacher' ? 'Pengaturan Guru' : 'Profil & Aksesibilitas'}
+          {user.role === 'admin'
+            ? 'Pengaturan Admin'
+            : user.role === 'teacher'
+            ? 'Pengaturan Guru'
+            : 'Profil & Aksesibilitas'}
         </h1>
         <button
           type="button"
@@ -52,7 +56,11 @@ export function ProfileSettingsPage({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--primary-deep)' }}>{user.name}</div>
           <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-            {user.role === 'teacher' ? `Wali Kelas ${user.classGroup}` : `Wali dari ${student?.name}`}
+            {user.role === 'admin'
+              ? 'Administrator Sekolah'
+              : user.role === 'teacher'
+              ? `Wali Kelas ${user.classGroup}`
+              : `Wali dari ${student?.name}`}
           </div>
           <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
             {school.name} · NPSN {school.npsn}

@@ -241,11 +241,20 @@ export async function seedDatabase(client) {
   const teacherPinHash = hashPin(teacherPin);
   const parentPinHash = hashPin(parentPin);
 
+  const adminPin = process.env.SEED_ADMIN_PIN || '998877';
+  const adminPinHash = hashPin(adminPin);
+
   const schoolRes = await client.query(
       'INSERT INTO schools (name, npsn) VALUES ($1, $2) RETURNING id',
       [school.name, school.npsn]
     );
     const schoolId = schoolRes.rows[0].id;
+
+    await client.query(
+      `INSERT INTO admins (id, school_id, name, full_name, role, phone, pin_hash, is_active)
+       VALUES ($1, $2, $3, $4, 'admin', $5, $6, TRUE)`,
+      ['admin-1', schoolId, 'Admin Sekolah', 'Administrator TK IT Ar-Rahman Al-Ikhlas', '081100001111', adminPinHash]
+    );
 
     await client.query(
       `INSERT INTO teachers (id, school_id, name, full_name, role, class_group, phone, pin_hash)
@@ -298,4 +307,17 @@ export async function seedDatabase(client) {
       );
     }
   return { schoolId: true };
+}
+
+export async function seedDefaultAdmin(client) {
+  const { rows } = await client.query('SELECT id FROM schools ORDER BY id ASC LIMIT 1');
+  if (rows.length === 0) return;
+  const schoolId = rows[0].id;
+  const adminPin = process.env.SEED_ADMIN_PIN || '998877';
+  await client.query(
+    `INSERT INTO admins (id, school_id, name, full_name, role, phone, pin_hash, is_active)
+     VALUES ($1, $2, $3, $4, 'admin', $5, $6, TRUE)
+     ON CONFLICT (id) DO NOTHING`,
+    ['admin-1', schoolId, 'Admin Sekolah', 'Administrator TK IT Ar-Rahman Al-Ikhlas', '081100001111', hashPin(adminPin)]
+  );
 }

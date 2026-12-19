@@ -82,6 +82,15 @@ function isValidDateKey(value) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+function isValidSemesterKey(value) {
+  if (typeof value !== 'string') return false;
+  const match = /^(\d{4})\/(\d{4})-S([12])$/.exec(value.trim());
+  if (!match) return false;
+  const y1 = Number(match[1]);
+  const y2 = Number(match[2]);
+  return y1 >= 2020 && y1 <= 2100 && y2 === y1 + 1;
+}
+
 function cleanPhone(value) {
   return String(value || '').replace(/\D/g, '');
 }
@@ -511,6 +520,239 @@ async function buildReports(studentIds) {
   return reports;
 }
 
+async function getActivePrincipalName(schoolId) {
+  const { rows } = await query(
+    `SELECT name, full_name
+     FROM teachers
+     WHERE school_id = $1 AND role = 'principal' AND is_active = TRUE
+     ORDER BY created_at ASC
+     LIMIT 1`,
+    [schoolId]
+  );
+  if (!rows[0]) return '';
+  return String(rows[0].full_name || rows[0].name || '').trim();
+}
+
+async function buildSemesterReports(studentIds) {
+  const reports = {};
+  for (const sid of studentIds) reports[sid] = {};
+  if (studentIds.length === 0) return reports;
+
+  const { rows } = await query(
+    `SELECT sr.student_id,
+            sr.semester_key,
+            sr.teacher_note,
+            sr.parent_note,
+            sr.updated_at AS sem_updated_at,
+            sh.habit_id,
+            sh.source,
+            sh.level,
+            sh.note,
+            sh.filled_by,
+            sh.updated_at AS habit_updated_at
+     FROM semester_reports sr
+     LEFT JOIN semester_habits sh
+       ON sh.student_id = sr.student_id AND sh.semester_key = sr.semester_key
+     WHERE sr.student_id = ANY($1::text[])
+     ORDER BY sr.student_id, sr.semester_key`,
+    [studentIds]
+  );
+
+  for (const row of rows) {
+    if (!reports[row.student_id]) reports[row.student_id] = {};
+    if (!reports[row.student_id][row.semester_key]) {
+      reports[row.student_id][row.semester_key] = {
+        habits: {},
+        teacherNote: row.teacher_note || '',
+        parentNote: row.parent_note || '',
+        updatedAt:
+          row.sem_updated_at instanceof Date
+            ? row.sem_updated_at.toISOString()
+            : new Date(row.sem_updated_at).toISOString(),
+      };
+    }
+    if (row.habit_id) {
+      const src = row.source === 'parent' ? 'parent' : 'teacher';
+      const habitsMap = reports[row.student_id][row.semester_key].habits;
+      if (!habitsMap[row.habit_id]) {
+        habitsMap[row.habit_id] = { parent: null, teacher: null, level: 0 };
+      }
+      habitsMap[row.habit_id][src] = {
+        level: Number(row.level),
+        note: row.note || '',
+        filledBy: row.filled_by || '',
+        updatedAt:
+          row.habit_updated_at instanceof Date
+            ? row.habit_updated_at.toISOString()
+            : new Date(row.habit_updated_at).toISOString(),
+      };
+      habitsMap[row.habit_id].level =
+        habitsMap[row.habit_id].teacher?.level || habitsMap[row.habit_id].parent?.level || 0;
+    }
+  }
+
+  return reports;
+}
+
+async function getSemesterEntry(client, studentId, semesterKey) {
+  const { rows } = await client.query(
+    `SELECT sr.teacher_note,
+            sr.parent_note,
+            sr.updated_at AS sem_updated_at,
+            sh.habit_id,
+            sh.source,
+            sh.level,
+            sh.note,
+            sh.filled_by,
+            sh.updated_at AS habit_updated_at
+     FROM semester_reports sr
+     LEFT JOIN semester_habits sh
+       ON sh.student_id = sr.student_id AND sh.semester_key = sr.semester_key
+     WHERE sr.student_id = $1 AND sr.semester_key = $2`,
+    [studentId, semesterKey]
+  );
+
+  if (rows.length === 0) {
+    return { habits: {}, teacherNote: '', parentNote: '', updatedAt: new Date().toISOString() };
+  }
+
+  const entry = {
+    habits: {},
+    teacherNote: rows[0].teacher_note || '',
+    parentNote: rows[0].parent_note || '',
+    updatedAt:
+      rows[0].sem_updated_at instanceof Date
+        ? rows[0].sem_updated_at.toISOString()
+        : new Date(rows[0].sem_updated_at).toISOString(),
+  };
+
+  for (const row of rows) {
+    if (!row.habit_id) continue;
+    const src = row.source === 'parent' ? 'parent' : 'teacher';
+    if (!entry.habits[row.habit_id]) {
+      entry.habits[row.habit_id] = { parent: null, teacher: null, level: 0 };
+    }
+    entry.habits[row.habit_id][src] = {
+      level: Number(row.level),
+      note: row.note || '',
+      filledBy: row.filled_by || '',
+      updatedAt:
+        row.habit_updated_at instanceof Date
+          ? row.habit_updated_at.toISOString()
+          : new Date(row.habit_updated_at).toISOString(),
+    };
+    entry.habits[row.habit_id].level =
+      entry.habits[row.habit_id].teacher?.level || entry.habits[row.habit_id].parent?.level || 0;
+  }
+
+  return entry;
+}
+
+function validateSemesterReportPayload(payload) {
+  const studentId = payload.studentId;
+  const semesterKey = typeof payload.semesterKey === 'string' ? payload.semesterKey.trim() : '';
+  if (typeof studentId !== 'string' || !studentId) throw new HttpError(400, 'Data anak wajib diisi.');
+  if (!isValidSemesterKey(semesterKey)) {
+    throw new HttpError(400, 'Format semester tidak valid (contoh: 2026/2027-S1).');
+  }
+
+  const habits = [];
+  if (Array.isArray(payload.habits)) {
+    if (payload.habits.length > 7) throw new HttpError(400, 'Jumlah kebiasaan maksimal 7.');
+    for (const item of payload.habits) {
+      if (!item || typeof item !== 'object') throw new HttpError(400, 'Format kebiasaan tidak valid.');
+      if (!HABIT_IDS.has(item.habitId)) throw new HttpError(400, 'Kebiasaan tidak dikenal.');
+      const level = Number(item.level);
+      if (!Number.isInteger(level) || level < 0 || level > 4) {
+        throw new HttpError(400, 'Level harus berupa angka bulat 0 sampai 4.');
+      }
+      const note = assertString(item.note, 'Catatan kebiasaan', { max: MAX_NOTE_LENGTH });
+      habits.push({ habitId: item.habitId, level, note });
+    }
+  } else if (payload.habitId !== undefined && payload.habitId !== null && payload.habitId !== '') {
+    if (!HABIT_IDS.has(payload.habitId)) throw new HttpError(400, 'Kebiasaan tidak dikenal.');
+    const level = Number(payload.level);
+    if (!Number.isInteger(level) || level < 0 || level > 4) {
+      throw new HttpError(400, 'Level harus berupa angka bulat 0 sampai 4.');
+    }
+    const note = assertString(payload.note, 'Catatan kebiasaan', { max: MAX_NOTE_LENGTH });
+    habits.push({ habitId: payload.habitId, level, note });
+  }
+
+  const hasTeacherNote = payload.teacherNote !== undefined && payload.teacherNote !== null;
+  const teacherNote = hasTeacherNote
+    ? assertString(payload.teacherNote, 'Catatan refleksi sekolah', { max: MAX_TEACHER_NOTE_LENGTH })
+    : undefined;
+
+  const hasParentNote = payload.parentNote !== undefined && payload.parentNote !== null;
+  const parentNote = hasParentNote
+    ? assertString(payload.parentNote, 'Catatan refleksi rumah', { max: MAX_TEACHER_NOTE_LENGTH })
+    : undefined;
+
+  if (habits.length === 0 && !hasTeacherNote && !hasParentNote) {
+    throw new HttpError(400, 'Tidak ada data rekap semester yang dikirim.');
+  }
+
+  return { studentId, semesterKey, habits, teacherNote, hasTeacherNote, parentNote, hasParentNote };
+}
+
+async function applySemesterEntry(client, { session, student, fields }) {
+  const { studentId, semesterKey, habits, teacherNote, hasTeacherNote, parentNote, hasParentNote } = fields;
+  const isStaff = session.role === 'teacher' || session.role === 'principal';
+  const source = isStaff ? 'teacher' : 'parent';
+
+  await client.query(
+    `INSERT INTO semester_reports (student_id, semester_key, teacher_note, parent_note)
+     VALUES ($1, $2, '', '')
+     ON CONFLICT (student_id, semester_key) DO NOTHING`,
+    [studentId, semesterKey]
+  );
+
+  if (isStaff && hasTeacherNote) {
+    await client.query(
+      `UPDATE semester_reports SET teacher_note = $3, updated_at = now()
+       WHERE student_id = $1 AND semester_key = $2`,
+      [studentId, semesterKey, teacherNote]
+    );
+  }
+  if (!isStaff && hasParentNote) {
+    await client.query(
+      `UPDATE semester_reports SET parent_note = $3, updated_at = now()
+       WHERE student_id = $1 AND semester_key = $2`,
+      [studentId, semesterKey, parentNote]
+    );
+  }
+
+  const filledBy = isStaff ? session.actorName : student.parent_name || 'Wali Murid';
+  for (const h of habits) {
+    if (h.level > 0) {
+      await client.query(
+        `INSERT INTO semester_habits (student_id, semester_key, habit_id, source, level, note, filled_by, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+         ON CONFLICT (student_id, semester_key, habit_id, source)
+         DO UPDATE SET
+           level = EXCLUDED.level,
+           note = EXCLUDED.note,
+           filled_by = EXCLUDED.filled_by,
+           updated_at = now()`,
+        [studentId, semesterKey, h.habitId, source, h.level, h.note, filledBy]
+      );
+    } else {
+      await client.query(
+        `DELETE FROM semester_habits
+         WHERE student_id = $1 AND semester_key = $2 AND habit_id = $3 AND source = $4`,
+        [studentId, semesterKey, h.habitId, source]
+      );
+    }
+  }
+
+  await client.query(
+    `UPDATE semester_reports SET updated_at = now()
+     WHERE student_id = $1 AND semester_key = $2`,
+    [studentId, semesterKey]
+  );
+}
+
 function validateReportFields(payload, { requireHabit = false } = {}) {
   const { studentId, date, habitId } = payload;
   if (typeof studentId !== 'string' || !studentId) throw new HttpError(400, 'Data anak wajib diisi.');
@@ -802,6 +1044,8 @@ async function handleBootstrap(req, res) {
     const students = studentsRes.rows.map(toSafeStudent);
     const studentIds = students.map((s) => s.id);
     const reports = await buildReports(studentIds);
+    const semesterReports = await buildSemesterReports(studentIds);
+    const principalName = await getActivePrincipalName(admin.school_id);
 
     return sendJson(res, 200, {
       school: {
@@ -809,10 +1053,12 @@ async function handleBootstrap(req, res) {
         npsn: admin.school_npsn,
       },
       teacherName: admin.name,
+      principalName,
       teachers: teachersRes.rows.map(toSafeTeacher),
       admins: adminsRes.rows.map(toSafeAdmin),
       students,
       reports,
+      semesterReports,
       messages: [],
     });
   }
@@ -829,16 +1075,39 @@ async function handleBootstrap(req, res) {
     if (!student) throw new HttpError(404, 'Data anak tidak ditemukan.');
 
     const teacherRes = await query(
-      `SELECT name FROM teachers
+      `SELECT id, name, full_name, role, class_group
+       FROM teachers
        WHERE school_id = $1 AND is_active = TRUE
          AND ((role = 'teacher' AND class_group = $2) OR role = 'principal')
-       ORDER BY CASE WHEN role = 'teacher' AND class_group = $2 THEN 0 ELSE 1 END, created_at ASC
-       LIMIT 1`,
+       ORDER BY CASE WHEN role = 'teacher' AND class_group = $2 THEN 0 ELSE 1 END, created_at ASC`,
       [student.school_id, student.class_group]
     );
-    const teacherName = teacherRes.rows[0]?.name || 'Guru Kelas';
+    const classTeachers = teacherRes.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      fullName: r.full_name || r.name,
+      role: r.role,
+    }));
+    const classOnlyTeachers = classTeachers.filter((r) => r.role === 'teacher');
+    const principals = classTeachers.filter((r) => r.role === 'principal');
+    const principalName = principals[0]
+      ? String(principals[0].fullName || principals[0].name || '').trim()
+      : '';
+
+    let teacherName = 'Guru Kelas';
+    if (classOnlyTeachers.length === 1) {
+      teacherName = classOnlyTeachers[0].name;
+    } else if (classOnlyTeachers.length > 1) {
+      teacherName = student.class_group ? `Guru ${student.class_group}` : 'Tim Guru Kelas';
+    } else if (principals.length === 1) {
+      teacherName = principals[0].name;
+    } else if (principals.length > 1) {
+      teacherName = 'Kepala Sekolah';
+    }
+
     const safeStudent = toSafeStudent(student);
     const reports = await buildReports([student.id]);
+    const semesterReports = await buildSemesterReports([student.id]);
     const messagesRes = await query(
       'SELECT * FROM messages WHERE student_id = $1 ORDER BY created_at ASC',
       [student.id]
@@ -851,8 +1120,11 @@ async function handleBootstrap(req, res) {
         classGroup: student.class_group,
       },
       teacherName,
+      principalName,
+      classTeachers,
       students: [safeStudent],
       reports,
+      semesterReports,
       messages: messagesRes.rows.map(toMessage),
     });
   }
@@ -877,6 +1149,22 @@ async function handleBootstrap(req, res) {
   const students = studentsRes.rows.map(toSafeStudent);
   const studentIds = students.map((s) => s.id);
   const reports = await buildReports(studentIds);
+  const semesterReports = await buildSemesterReports(studentIds);
+  const principalName = await getActivePrincipalName(teacher.school_id);
+  const staffRes = await query(
+    `SELECT id, name, full_name, role, class_group
+     FROM teachers
+     WHERE school_id = $1 AND is_active = TRUE
+     ORDER BY created_at ASC`,
+    [teacher.school_id]
+  );
+  const classTeachers = staffRes.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    fullName: r.full_name || r.name,
+    role: r.role,
+    classGroup: r.class_group || '',
+  }));
 
   let messages = [];
   if (studentIds.length > 0) {
@@ -894,8 +1182,12 @@ async function handleBootstrap(req, res) {
       classGroup: teacher.class_group,
     },
     teacherName: teacher.name,
+    teacherFullName: teacher.full_name || teacher.name,
+    principalName,
+    classTeachers,
     students,
     reports,
+    semesterReports,
     messages,
   });
 }
@@ -952,6 +1244,25 @@ async function handleBatchReports(req, res) {
   }
 
   return sendJson(res, 200, { ok: true, synced: normalized.length, skipped: items.length - normalized.length });
+}
+
+async function handleSaveSemesterReport(req, res) {
+  const session = await requireSession(req);
+  const body = await readJsonBody(req);
+  const fields = validateSemesterReportPayload(body);
+
+  const student = await getAuthorizedStudent(session, fields.studentId);
+  if (session.role === 'teacher' || session.role === 'principal') {
+    const teacher = await getTeacher(session.userId);
+    session.actorName = teacher?.name || (session.role === 'principal' ? 'Kepala Sekolah' : 'Guru');
+  }
+
+  const semesterEntry = await withTransaction(async (client) => {
+    await applySemesterEntry(client, { session, student, fields });
+    return getSemesterEntry(client, fields.studentId, fields.semesterKey);
+  });
+
+  return sendJson(res, 200, { ok: true, semesterEntry });
 }
 
 async function handleGetMessages(req, res) {
@@ -1465,6 +1776,10 @@ export async function handleRequest(req, res) {
 
       if (pathname === '/api/reports/batch' && req.method === 'POST') {
         return await handleBatchReports(req, res);
+      }
+
+      if (pathname === '/api/semester-reports' && req.method === 'POST') {
+        return await handleSaveSemesterReport(req, res);
       }
 
       if (pathname === '/api/messages' && req.method === 'GET') {

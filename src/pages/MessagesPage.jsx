@@ -29,6 +29,7 @@ function getRoleBadgeLabel(senderRole) {
 export function MessagesPage({
   user,
   teacherName,
+  classTeachers = [],
   students,
   messages,
   selectedStudentId,
@@ -207,6 +208,47 @@ export function MessagesPage({
         </div>
       </div>
 
+      {!isStaff && classTeachers.length > 1 && (
+        <div
+          className="card-surface"
+          style={{
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            background: 'var(--bg-subtle)',
+          }}
+        >
+          <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+            Buku Penghubung {activeStudent?.classGroup || 'Kelas'} · Dapat dibaca &amp; dibalas oleh:
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {classTeachers.map((ct) => (
+              <span
+                key={ct.id}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  background: ct.role === 'principal' ? 'var(--bg-amber)' : 'var(--bg-card)',
+                  color: ct.role === 'principal' ? 'var(--text-amber)' : 'var(--text-main)',
+                  border: '1px solid var(--border-card)',
+                }}
+              >
+                <span>{ct.name}</span>
+                {ct.role === 'principal' && (
+                  <span style={{ fontSize: '0.6875rem', opacity: 0.9 }}>(Kepala Sekolah)</span>
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {isStaff && students.length > 1 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -276,7 +318,7 @@ export function MessagesPage({
           </div>
         )}
         {thread.map((m) => {
-          const isMine = m.senderRole === user.role;
+          const isMine = isStaff ? m.senderRole !== 'parent' : m.senderRole === 'parent';
           const roleLabel = getRoleBadgeLabel(m.senderRole);
           const timeText = formatMessageTime(m.createdAt);
           return (

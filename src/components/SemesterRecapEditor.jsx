@@ -1,0 +1,491 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  HABITS,
+  LEVELS,
+  PRAISE_TEMPLATES,
+  computeSemesterDailySuggestions,
+  getHabitSourceEntry,
+  getSemesterInfo,
+} from '../data/habits';
+import { AppIcon, LevelBars } from './Icons';
+import { useUDL } from '../context/UDLContext';
+import { useSpeechDictation } from '../hooks/useSpeechDictation';
+
+export function SemesterRecapEditor({
+  student,
+  semesterKey,
+  source, // 'parent' | 'teacher'
+  semesterEntry,
+  studentDailyReports,
+  onSave,
+  onCancel,
+}) {
+  const { settings, speak } = useUDL();
+  const info = useMemo(() => getSemesterInfo(semesterKey), [semesterKey]);
+  const otherSource = source === 'teacher' ? 'parent' : 'teacher';
+
+  const suggestions = useMemo(
+    () => computeSemesterDailySuggestions(studentDailyReports, semesterKey, source),
+    [studentDailyReports, semesterKey, source]
+  );
+
+  const buildInitialDraft = () => {
+    const map = {};
+    for (const h of HABITS) {
+      const existing = getHabitSourceEntry(semesterEntry?.habits, h.id, source);
+      map[h.id] = {
+        level: existing?.level || 0,
+        note: existing?.note || '',
+      };
+    }
+    return map;
+  };
+
+  const [draft, setDraft] = useState(buildInitialDraft);
+  const [overallNote, setOverallNote] = useState(() =>
+    source === 'teacher' ? semesterEntry?.teacherNote || '' : semesterEntry?.parentNote || ''
+  );
+  const [expandedNotes, setExpandedNotes] = useState(() => {
+    const exp = {};
+    for (const h of HABITS) {
+      const existing = getHabitSourceEntry(semesterEntry?.habits, h.id, source);
+      if (existing?.note) exp[h.id] = true;
+    }
+    return exp;
+  });
+  const [showPraise, setShowPraise] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [autoFillInfo, setAutoFillInfo] = useState('');
+
+  useEffect(() => {
+    setDraft(buildInitialDraft());
+    setOverallNote(
+      source === 'teacher' ? semesterEntry?.teacherNote || '' : semesterEntry?.parentNote || ''
+    );
+    const exp = {};
+    for (const h of HABITS) {
+      const existing = getHabitSourceEntry(semesterEntry?.habits, h.id, source);
+      if (existing?.note) exp[h.id] = true;
+    }
+    setExpandedNotes(exp);
+    setAutoFillInfo('');
+  }, [student?.id, semesterKey, source, semesterEntry?.updatedAt]);
+
+  const dictation = useSpeechDictation({
+    onResult: (tr) => setOverallNote((prev) => (prev ? `${prev} ${tr}` : tr)),
+  });
+
+  const filledCount = HABITS.filter((h) => (draft[h.id]?.level || 0) > 0).length;
+
+  const handleApplyDailySuggestions = () => {
+    let applied = 0;
+    setDraft((prev) => {
+      const next = { ...prev };
+      for (const h of HABITS) {
+        const s = suggestions.byHabit[h.id];
+        if (s?.suggestedLevel > 0) {
+          next[h.id] = { ...next[h.id], level: s.suggestedLevel };
+          applied += 1;
+        }
+      }
+      return next;
+    });
+    setAutoFillInfo(
+      applied > 0
+        ? `${applied} kebiasaan terisi otomatis dari rata-rata catatan harian. Anda tetap bisa menyesuaikannya sebelum menyimpan.`
+        : 'Belum ada data harian yang bisa dirangkum pada semester ini.'
+    );
+  };
+
+  const handleSubmit = async (e) => {
+    e?.preventDefault?.();
+    if (dictation.listening) dictation.stop();
+    setSaving(true);
+    try {
+      const habitsPayload = HABITS.map((h) => ({
+        habitId: h.id,
+        level: draft[h.id]?.level || 0,
+        note: (draft[h.id]?.note || '').trim(),
+      }));
+      const payload = {
+        studentId: student.id,
+        semesterKey,
+        habits: habitsPayload,
+      };
+      if (source === 'teacher') {
+        payload.teacherNote = overallNote.trim();
+      } else {
+        payload.parentNote = overallNote.trim();
+      }
+      await onSave(payload);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Banner Rekap Hibrida */}
+      {suggestions.totalDaysWithData > 0 ? (
+        <div
+          style={{
+            background: 'var(--bg-mint)',
+            border: '2px solid var(--primary)',
+            borderRadius: 16,
+            padding: 12,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ fontSize: '0.875rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+            Tersedia catatan harian dari {suggestions.totalDaysWithData} hari pada {info.shortLabel}.
+          </div>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+            Anda bisa mengisi otomatis dari rata-rata harian lalu menyesuaikan bila perlu, atau langsung pilih manual di bawah ini.
+          </div>
+          <button
+            type="button"
+            onClick={handleApplyDailySuggestions}
+            className="btn-secondary"
+            style={{ minHeight: 44, fontSize: '0.875rem' }}
+          >
+            <AppIcon name="check" size={18} />
+            <span>Isi Otomatis dari Catatan Harian</span>
+          </button>
+          {autoFillInfo && (
+            <div role="status" style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--primary-deep)' }}>
+              {autoFillInfo}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div
+          style={{
+            background: 'var(--bg-subtle)',
+            borderRadius: 14,
+            padding: '10px 12px',
+            fontSize: '0.8125rem',
+            color: 'var(--text-muted)',
+            lineHeight: 1.45,
+          }}
+        >
+          <strong>Pengisian langsung 1x per semester:</strong> Tidak perlu mengisi catatan harian/pekanan terlebih dahulu. Cukup pilih capaian 7 kebiasaan anak selama <strong>{info.label}</strong> di bawah ini.
+        </div>
+      )}
+
+      {/* Progress pill */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+          7 Kebiasaan ({source === 'teacher' ? 'Penilaian Sekolah' : 'Catatan Rumah'})
+        </div>
+        <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-link)' }}>
+          {filledCount} / 7 dipilih
+        </div>
+      </div>
+
+      {/* Daftar 7 Kebiasaan */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {HABITS.map((h) => {
+          const cur = draft[h.id] || { level: 0, note: '' };
+          const sug = suggestions.byHabit[h.id];
+          const otherEntry = getHabitSourceEntry(semesterEntry?.habits, h.id, otherSource);
+          const otherObj = otherEntry?.level ? LEVELS[otherEntry.level] : null;
+          const sugObj = sug?.suggestedLevel ? LEVELS[sug.suggestedLevel] : null;
+          const noteOpen = Boolean(expandedNotes[h.id] || cur.note);
+          const habitTitle = settings.language === 'su' ? h.nameSu : h.name;
+
+          return (
+            <div
+              key={h.id}
+              className="card-surface"
+              style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 19,
+                      background: h.bg,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flex: 'none',
+                    }}
+                  >
+                    <AppIcon name={h.icon} size={22} color={h.fg} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.9375rem', fontWeight: 800, lineHeight: 1.2 }}>{habitTitle}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                      {sugObj && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            padding: '1px 7px',
+                            borderRadius: 999,
+                            background: 'var(--bg-amber)',
+                            color: 'var(--text-amber)',
+                          }}
+                        >
+                          Saran harian ({sug.count} hr): {sugObj.code}
+                        </span>
+                      )}
+                      {otherObj && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            padding: '1px 7px',
+                            borderRadius: 999,
+                            background: 'var(--bg-subtle)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          {otherSource === 'teacher' ? 'Sekolah' : 'Rumah'}: {otherObj.code}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedNotes((prev) => ({ ...prev, [h.id]: !noteOpen }))
+                  }
+                  style={{
+                    minHeight: 36,
+                    padding: '4px 10px',
+                    borderRadius: 10,
+                    border: '1.5px solid var(--border-input)',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-muted)',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    flex: 'none',
+                  }}
+                >
+                  {noteOpen ? 'Tutup catatan' : '+ Catatan'}
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+                {[1, 2, 3, 4].map((lvl) => {
+                  const obj = LEVELS[lvl];
+                  const active = cur.level === lvl;
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          [h.id]: { ...prev[h.id], level: active ? 0 : lvl },
+                        }))
+                      }
+                      style={{
+                        minHeight: 58,
+                        borderRadius: 12,
+                        padding: '6px 4px',
+                        border: `2px solid ${active ? 'var(--primary)' : 'var(--border-input)'}`,
+                        background: active ? 'var(--bg-mint)' : 'var(--bg-card)',
+                        color: 'var(--text-main)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 3,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <LevelBars level={lvl} activeColor={h.fg} height={14} width={4} />
+                      <span style={{ fontSize: '0.8125rem', fontWeight: 800, color: active ? 'var(--primary-deep)' : 'var(--text-main)' }}>
+                        {obj.code}
+                      </span>
+                      <span style={{ fontSize: '0.67rem', fontWeight: 700, lineHeight: 1.1, textAlign: 'center', color: 'var(--text-muted)' }}>
+                        {settings.language === 'su' ? obj.labelSu : obj.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {noteOpen && (
+                <input
+                  type="text"
+                  value={cur.note}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      [h.id]: { ...prev[h.id], note: e.target.value },
+                    }))
+                  }
+                  placeholder={`Catatan singkat ${habitTitle.toLowerCase()} selama 1 semester (opsional)...`}
+                  maxLength={500}
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    border: '2px solid var(--border-input)',
+                    padding: '0 12px',
+                    fontSize: '0.875rem',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Catatan Refleksi Semester */}
+      <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <label htmlFor="sem-overall-note" style={{ fontSize: '0.9375rem', fontWeight: 800 }}>
+            {source === 'teacher' ? 'Catatan Refleksi Semester (Sekolah)' : 'Catatan Refleksi Semester (Rumah)'}
+          </label>
+          <button
+            type="button"
+            onClick={() =>
+              speak(
+                overallNote
+                  ? overallNote
+                  : 'Tulis atau ucapkan ringkasan perkembangan anak selama satu semester.'
+              )
+            }
+            aria-label="Bacakan catatan refleksi"
+            className="btn-tts"
+            style={{ minWidth: 40, minHeight: 40 }}
+          >
+            <AppIcon name="speakerShort" size={18} />
+          </button>
+        </div>
+
+        <textarea
+          id="sem-overall-note"
+          rows={3}
+          maxLength={1000}
+          value={overallNote}
+          onChange={(e) => setOverallNote(e.target.value)}
+          placeholder={
+            source === 'teacher'
+              ? `Contoh: Alhamdulillah selama ${info.label}, ${student.name} menunjukkan perkembangan yang sangat baik dalam kemandirian dan ibadah...`
+              : `Contoh: Di rumah, ${student.name} semakin semangat bangun pagi dan berdoa sebelum tidur...`
+          }
+          style={{
+            width: '100%',
+            borderRadius: 12,
+            border: '2px solid var(--border-input)',
+            padding: '10px 12px',
+            fontSize: '0.9375rem',
+            background: 'var(--bg-card)',
+            color: 'var(--text-main)',
+            resize: 'vertical',
+          }}
+        />
+
+        {dictation.error && (
+          <div
+            role="alert"
+            style={{
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: '#FEE2E2',
+              border: '1.5px solid #DC2626',
+              color: '#991B1B',
+              fontSize: '0.8125rem',
+              fontWeight: 700,
+            }}
+          >
+            {dictation.error}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={dictation.toggle}
+            className="btn-pill-outline"
+            style={{
+              minHeight: 42,
+              background: dictation.listening ? 'var(--bg-amber)' : 'var(--bg-card)',
+              color: dictation.listening ? 'var(--text-amber)' : 'var(--primary-link)',
+            }}
+          >
+            <AppIcon name={dictation.listening ? 'stop' : 'mic'} size={18} />
+            <span>{dictation.listening ? 'Berhenti Dikte' : 'Dikte Suara'}</span>
+          </button>
+          {source === 'teacher' && (
+            <button
+              type="button"
+              onClick={() => setShowPraise((v) => !v)}
+              className="btn-pill-outline"
+              style={{ minHeight: 42 }}
+            >
+              <AppIcon name="star" size={18} />
+              <span>Template Apresiasi</span>
+            </button>
+          )}
+        </div>
+
+        {showPraise && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {PRAISE_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl}
+                type="button"
+                onClick={() => {
+                  setOverallNote((prev) => (prev ? `${prev} ${tpl}` : tpl));
+                  setShowPraise(false);
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  border: '1.5px solid var(--border-card)',
+                  background: 'var(--bg-subtle)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.8125rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {tpl}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Tombol Simpan / Batal */}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="btn-secondary"
+            style={{ flex: 1 }}
+            disabled={saving}
+          >
+            Batal
+          </button>
+        )}
+        <button
+          type="submit"
+          className="btn-primary"
+          style={{ flex: 1.6 }}
+          disabled={saving}
+        >
+          <AppIcon name="check" size={20} />
+          <span>{saving ? 'Menyimpan...' : 'Simpan Rekap Semester'}</span>
+        </button>
+      </div>
+    </form>
+  );
+}

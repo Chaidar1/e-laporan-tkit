@@ -81,6 +81,31 @@ CREATE TABLE IF NOT EXISTS report_habits (
   FOREIGN KEY (student_id, date) REFERENCES day_reports (student_id, date) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS semester_reports (
+  student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  semester_key TEXT NOT NULL,
+  teacher_note TEXT NOT NULL DEFAULT '',
+  parent_note TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, semester_key)
+);
+
+CREATE TABLE IF NOT EXISTS semester_habits (
+  student_id TEXT NOT NULL,
+  semester_key TEXT NOT NULL,
+  habit_id TEXT NOT NULL CHECK (habit_id IN (
+    'bangun_pagi', 'beribadah', 'berolahraga', 'makan_sehat',
+    'gemar_belajar', 'bermasyarakat', 'tidur_cepat'
+  )),
+  source TEXT NOT NULL DEFAULT 'teacher' CHECK (source IN ('parent', 'teacher')),
+  level SMALLINT NOT NULL CHECK (level BETWEEN 1 AND 4),
+  note TEXT NOT NULL DEFAULT '',
+  filled_by TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, semester_key, habit_id, source),
+  FOREIGN KEY (student_id, semester_key) REFERENCES semester_reports (student_id, semester_key) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY,
   student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,

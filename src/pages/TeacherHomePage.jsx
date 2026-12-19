@@ -1,25 +1,56 @@
 import React, { useMemo, useState } from 'react';
-import { HABITS, formatShortDateId, getHabitSourceEntry } from '../data/habits';
+import {
+  HABITS,
+  formatShortDateId,
+  getHabitSourceEntry,
+  getSemesterInfo,
+  getSemesterOptions,
+} from '../data/habits';
 import { AppIcon } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
-export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate, onSelectStudentForInput }) {
+export function TeacherHomePage({
+  user,
+  students,
+  reports,
+  semesterReports = {},
+  mode = 'daily', // 'daily' | 'semester'
+  onChangeMode,
+  dateKey,
+  onChangeDate,
+  semesterKey,
+  onChangeSemesterKey,
+  onSelectStudentForInput,
+  onSelectStudentForSemester,
+}) {
   const { settings, speak, t } = useUDL();
   const [filter, setFilter] = useState('all'); // 'all' | 'incomplete' | 'attention'
 
+  const semesterOptions = useMemo(() => {
+    const existingKeys = [];
+    for (const sid of Object.keys(semesterReports)) {
+      existingKeys.push(...Object.keys(semesterReports[sid] || {}));
+    }
+    return getSemesterOptions(dateKey, existingKeys);
+  }, [dateKey, semesterReports]);
+  const semesterInfo = useMemo(() => getSemesterInfo(semesterKey), [semesterKey]);
+
   const studentSummaries = useMemo(() => {
     return students.map((s) => {
-      const dayData = reports[s.id]?.[dateKey]?.habits || {};
+      const habitsMap =
+        mode === 'semester'
+          ? semesterReports[s.id]?.[semesterKey]?.habits || {}
+          : reports[s.id]?.[dateKey]?.habits || {};
       const teacherFilled = HABITS.filter(
-        (h) => (getHabitSourceEntry(dayData, h.id, 'teacher')?.level || 0) > 0
+        (h) => (getHabitSourceEntry(habitsMap, h.id, 'teacher')?.level || 0) > 0
       ).length;
       const parentFilled = HABITS.filter(
-        (h) => (getHabitSourceEntry(dayData, h.id, 'parent')?.level || 0) > 0
+        (h) => (getHabitSourceEntry(habitsMap, h.id, 'parent')?.level || 0) > 0
       ).length;
       const statusType = teacherFilled === 7 ? 'complete' : teacherFilled > 0 ? 'partial' : 'none';
       return { student: s, teacherFilled, parentFilled, statusType };
     });
-  }, [students, reports, dateKey]);
+  }, [students, reports, semesterReports, mode, dateKey, semesterKey]);
 
   const totalCount = students.length;
   const completeCount = studentSummaries.filter((x) => x.statusType === 'complete').length;
@@ -38,6 +69,12 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
   const roleSubtitle = user.role === 'principal' ? 'Kepala Sekolah' : `Guru ${user.classGroup}`;
 
   const readTeacherSummary = () => {
+    if (mode === 'semester') {
+      speak(
+        `Selamat bertugas ${user.name}, ${roleSubtitle}. Rekap ${semesterInfo.label} tahun ajaran ${semesterInfo.academicYear}: ${completeCount} dari ${totalCount} anak sudah lengkap. Sisa ${incompleteCount} anak belum lengkap.`
+      );
+      return;
+    }
     speak(
       `Selamat bertugas ${user.name}, ${roleSubtitle}. Laporan hari ini ${shortDate}: ${completeCount} dari ${totalCount} anak sudah lengkap. Sisa ${incompleteCount} anak belum lengkap, dan ${attentionCount} anak perlu perhatian.`
     );
@@ -54,10 +91,50 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
             {user.name}
           </h1>
         </div>
-        <button type="button" onClick={readTeacherSummary} aria-label="Bacakan ringkasan hari ini" className="btn-tts">
+        <button type="button" onClick={readTeacherSummary} aria-label="Bacakan ringkasan" className="btn-tts">
           <AppIcon name="speaker" size={24} />
         </button>
       </div>
+
+      {/* Saklar Mode Harian vs Rekap Semester */}
+      {onChangeMode && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+          <button
+            type="button"
+            aria-pressed={mode === 'daily'}
+            onClick={() => onChangeMode('daily')}
+            style={{
+              minHeight: 44,
+              borderRadius: 14,
+              border: `2px solid ${mode === 'daily' ? 'var(--primary)' : 'var(--border-input)'}`,
+              background: mode === 'daily' ? 'var(--bg-mint)' : 'var(--bg-card)',
+              color: mode === 'daily' ? 'var(--primary-deep)' : 'var(--text-main)',
+              fontSize: '0.875rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            Input Harian
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === 'semester'}
+            onClick={() => onChangeMode('semester')}
+            style={{
+              minHeight: 44,
+              borderRadius: 14,
+              border: `2px solid ${mode === 'semester' ? 'var(--primary)' : 'var(--border-input)'}`,
+              background: mode === 'semester' ? 'var(--bg-mint)' : 'var(--bg-card)',
+              color: mode === 'semester' ? 'var(--primary-deep)' : 'var(--text-main)',
+              fontSize: '0.875rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            Rekap Semester
+          </button>
+        </div>
+      )}
 
       <div
         style={{
@@ -71,31 +148,60 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
           gap: 10,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ fontSize: '0.9375rem', fontWeight: 700 }}>
-            Laporan hari ini · {shortDate}
+        {mode === 'semester' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: '0.875rem', fontWeight: 700 }}>
+              Rekap Semester (isi 1x per semester)
+            </div>
+            <select
+              aria-label="Pilih periode semester"
+              value={semesterKey}
+              onChange={(e) => onChangeSemesterKey?.(e.target.value)}
+              style={{
+                height: 40,
+                borderRadius: 10,
+                border: '1.5px solid rgba(255,255,255,0.45)',
+                background: 'rgba(255,255,255,0.18)',
+                color: settings.theme === 'dark' ? '#062825' : '#FFFFFF',
+                padding: '0 10px',
+                fontSize: '0.875rem',
+                fontWeight: 800,
+              }}
+            >
+              {semesterOptions.map((opt) => (
+                <option key={opt.key} value={opt.key} style={{ color: '#1F2937' }}>
+                  {opt.fullLabel}
+                </option>
+              ))}
+            </select>
           </div>
-          <label
-            style={{
-              padding: '4px 10px',
-              borderRadius: 10,
-              background: 'rgba(255,255,255,0.2)',
-              fontSize: '0.75rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              position: 'relative',
-            }}
-          >
-            Ubah tanggal
-            <input
-              type="date"
-              aria-label="Ubah tanggal laporan"
-              value={dateKey}
-              onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-              style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
-            />
-          </label>
-        </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ fontSize: '0.9375rem', fontWeight: 700 }}>
+              Laporan hari ini · {shortDate}
+            </div>
+            <label
+              style={{
+                padding: '4px 10px',
+                borderRadius: 10,
+                background: 'rgba(255,255,255,0.2)',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                position: 'relative',
+              }}
+            >
+              Ubah tanggal
+              <input
+                type="date"
+                aria-label="Ubah tanggal laporan"
+                value={dateKey}
+                onChange={(e) => e.target.value && onChangeDate(e.target.value)}
+                style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
+              />
+            </label>
+          </div>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
           <span style={{ fontSize: '2.25rem', fontWeight: 800, lineHeight: 1 }}>{completeCount}</span>
@@ -153,7 +259,11 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
             <button
               key={s.id}
               type="button"
-              onClick={() => onSelectStudentForInput(s.id)}
+              onClick={() =>
+                mode === 'semester'
+                  ? onSelectStudentForSemester?.(s.id)
+                  : onSelectStudentForInput(s.id)
+              }
               className="card-surface"
               style={{
                 minHeight: 68,
@@ -193,6 +303,7 @@ export function TeacherHomePage({ user, students, reports, dateKey, onChangeDate
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>{s.name}</div>
                 <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {mode === 'semester' ? `Sem ${semesterInfo.semNum} · ` : ''}
                   Sekolah: {teacherFilled}/7 · Rumah: {parentFilled}/7
                   {s.attention ? ' · Perlu perhatian' : ''}
                 </div>

@@ -368,4 +368,30 @@ html[data-simple-mode='true'] .hide-in-simple {
   .print-only {
     display: block !important;
   }
+  .semester-print-doc {
+    display: block !important;
+    color: #111827 !important;
+    font-size: 12px !important;
+    line-height: 1.45 !important;
+  }
+  .semester-print-doc table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .semester-print-doc th,
+  .semester-print-doc td {
+    border: 1px solid #374151;
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .semester-print-doc th {
+    background: #E3F4F1 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .semester-signature-block {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
 }

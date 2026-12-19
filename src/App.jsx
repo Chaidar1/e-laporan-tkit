@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useUDL } from './context/UDLContext';
-import { toDateKey } from './data/habits';
+import { getSemesterKeyFromDate, toDateKey } from './data/habits';
 import {
   api,
   getCachedData,
@@ -21,16 +21,21 @@ import { ParentHomePage } from './pages/ParentHomePage';
 import { ParentReportPage } from './pages/ParentReportPage';
 import { TeacherHomePage } from './pages/TeacherHomePage';
 import { TeacherDailyInputPage } from './pages/TeacherDailyInputPage';
+import { TeacherSemesterInputPage } from './pages/TeacherSemesterInputPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 
 const EMPTY_DATA = {
   school: null,
   teacherName: 'Guru',
+  teacherFullName: '',
+  principalName: '',
+  classTeachers: [],
   teachers: [],
   admins: [],
   students: [],
   reports: {},
+  semesterReports: {},
   messages: [],
 };
 
@@ -38,10 +43,14 @@ function normalizeBootstrap(data) {
   return {
     school: data.school || null,
     teacherName: data.teacherName || 'Guru',
+    teacherFullName: data.teacherFullName || '',
+    principalName: data.principalName || '',
+    classTeachers: Array.isArray(data.classTeachers) ? data.classTeachers : [],
     teachers: Array.isArray(data.teachers) ? data.teachers : [],
     admins: Array.isArray(data.admins) ? data.admins : [],
     students: Array.isArray(data.students) ? data.students : [],
     reports: data.reports || {},
+    semesterReports: data.semesterReports || {},
     messages: Array.isArray(data.messages) ? data.messages : [],
   };
 }
@@ -60,10 +69,14 @@ export function App() {
       return {
         school: cached.school,
         teacherName: cached.teacherName || 'Guru',
+        teacherFullName: cached.teacherFullName || '',
+        principalName: cached.principalName || '',
+        classTeachers: Array.isArray(cached.classTeachers) ? cached.classTeachers : [],
         teachers: cached.teachers || [],
         admins: cached.admins || [],
         students: cached.students || [],
         reports: cached.reports || {},
+        semesterReports: cached.semesterReports || {},
         messages: cached.messages || [],
       };
     }
@@ -75,7 +88,10 @@ export function App() {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [activeTab, setActiveTab] = useState('home');
   const [dateKey, setDateKey] = useState(() => toDateKey(new Date()));
+  const [semesterKey, setSemesterKey] = useState(() => getSemesterKeyFromDate(toDateKey(new Date())));
+  const [teacherMode, setTeacherMode] = useState('daily'); // 'daily' | 'semester'
   const [inputStudentId, setInputStudentId] = useState(null);
+  const [semesterStudentId, setSemesterStudentId] = useState(null);
   const [messageStudentId, setMessageStudentId] = useState(null);
   const [showUDL, setShowUDL] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -137,6 +153,7 @@ export function App() {
     setSession(null);
     setBoot(EMPTY_DATA);
     setInputStudentId(null);
+    setSemesterStudentId(null);
     setMessageStudentId(null);
     setActiveTab('home');
     setAuthNotice('Sesi Anda telah berakhir. Silakan masuk kembali.');
@@ -192,8 +209,14 @@ export function App() {
           setBoot({
             school: cached.school,
             teacherName: cached.teacherName || 'Guru',
+            teacherFullName: cached.teacherFullName || '',
+            principalName: cached.principalName || '',
+            classTeachers: Array.isArray(cached.classTeachers) ? cached.classTeachers : [],
+            teachers: cached.teachers || [],
+            admins: cached.admins || [],
             students: cached.students || [],
             reports: cached.reports || {},
+            semesterReports: cached.semesterReports || {},
             messages: cached.messages || [],
           });
           showToast('Mode offline: menampilkan data terakhir yang tersimpan.');
@@ -318,6 +341,7 @@ export function App() {
     setLoadError('');
     setActiveTab('home');
     setInputStudentId(null);
+    setSemesterStudentId(null);
     setMessageStudentId(null);
     setBoot(EMPTY_DATA);
     setSession(result);
@@ -337,6 +361,7 @@ export function App() {
     setSession(null);
     setBoot(EMPTY_DATA);
     setInputStudentId(null);
+    setSemesterStudentId(null);
     setMessageStudentId(null);
     setShowUDL(false);
     setShowGuide(false);
@@ -479,6 +504,31 @@ export function App() {
     }
   };
 
+  const handleSaveSemesterReport = async (payload) => {
+    if (!session?.token) return false;
+    try {
+      const result = await api.saveSemesterReport(session.token, payload);
+      if (result.semesterEntry) {
+        setBoot((prev) => ({
+          ...prev,
+          semesterReports: {
+            ...prev.semesterReports,
+            [payload.studentId]: {
+              ...(prev.semesterReports[payload.studentId] || {}),
+              [payload.semesterKey]: result.semesterEntry,
+            },
+          },
+        }));
+      }
+      showToast('Rekap semester berhasil disimpan.');
+      return true;
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      else showToast(err.message || 'Gagal menyimpan rekap semester.');
+      return false;
+    }
+  };
+
   const handleOpenUDL = () => setShowUDL(true);
   const handleOpenGuide = () => setShowGuide(true);
 
@@ -487,7 +537,7 @@ export function App() {
     if (res.account) {
       if (payload.accountType === 'admin') {
         setBoot((p) => ({ ...p, admins: [...p.admins, res.account] }));
-      } else if (payload.accountType === 'teacher') {
+      } else if (payload.accountType === 'teacher' || payload.accountType === 'principal') {
         setBoot((p) => ({ ...p, teachers: [...p.teachers, res.account] }));
       }
     } else if (res.student) {
@@ -501,7 +551,7 @@ export function App() {
     if (res.account) {
       if (accountType === 'admin') {
         setBoot((p) => ({ ...p, admins: p.admins.map((a) => (a.id === id ? res.account : a)) }));
-      } else if (accountType === 'teacher') {
+      } else if (accountType === 'teacher' || accountType === 'principal') {
         setBoot((p) => ({ ...p, teachers: p.teachers.map((t) => (t.id === id ? res.account : t)) }));
       }
     } else if (res.student) {
@@ -514,7 +564,7 @@ export function App() {
     await api.adminDeleteAccount(session.token, accountType, id);
     if (accountType === 'admin') {
       setBoot((p) => ({ ...p, admins: p.admins.filter((a) => a.id !== id) }));
-    } else if (accountType === 'teacher') {
+    } else if (accountType === 'teacher' || accountType === 'principal') {
       setBoot((p) => ({ ...p, teachers: p.teachers.filter((t) => t.id !== id) }));
     } else {
       setBoot((p) => ({ ...p, students: p.students.filter((s) => s.id !== id) }));
@@ -615,7 +665,35 @@ export function App() {
     const role = user.role;
     const student = boot.students[0];
 
-    if ((role === 'teacher' || role === 'principal') && inputStudentId) {
+    if ((role === 'teacher' || role === 'principal') && semesterStudentId) {
+      const targetStudent = boot.students.find((s) => s.id === semesterStudentId);
+      content = targetStudent ? (
+        <TeacherSemesterInputPage
+          user={user}
+          school={boot.school}
+          student={targetStudent}
+          reports={boot.reports}
+          semesterReports={boot.semesterReports}
+          semesterKey={semesterKey}
+          onChangeSemesterKey={setSemesterKey}
+          principalName={boot.principalName}
+          teacherFullName={boot.teacherFullName}
+          classTeachers={boot.classTeachers}
+          dateKey={dateKey}
+          onBack={() => setSemesterStudentId(null)}
+          onSaveSemesterReport={handleSaveSemesterReport}
+        />
+      ) : (
+        <div className="scroll-content">
+          <div className="card-surface" style={{ padding: 16 }}>
+            Data anak tidak ditemukan.
+            <button type="button" className="btn-primary" onClick={() => setSemesterStudentId(null)} style={{ marginTop: 12 }}>
+              Kembali
+            </button>
+          </div>
+        </div>
+      );
+    } else if ((role === 'teacher' || role === 'principal') && inputStudentId) {
       const targetStudent = boot.students.find((s) => s.id === inputStudentId);
       content = targetStudent ? (
         <TeacherDailyInputPage
@@ -673,12 +751,25 @@ export function App() {
         }
       } else if (role === 'parent') {
         if (activeTab === 'report') {
-          page = <ParentReportPage student={student} teacherName={boot.teacherName} reports={boot.reports} dateKey={dateKey} />;
+          page = (
+            <ParentReportPage
+              school={boot.school}
+              student={student}
+              teacherName={boot.teacherName}
+              principalName={boot.principalName}
+              classTeachers={boot.classTeachers}
+              reports={boot.reports}
+              semesterReports={boot.semesterReports}
+              dateKey={dateKey}
+              onSaveSemesterReport={handleSaveSemesterReport}
+            />
+          );
         } else if (activeTab === 'messages') {
           page = (
             <MessagesPage
               user={user}
               teacherName={boot.teacherName}
+              classTeachers={boot.classTeachers}
               students={boot.students}
               messages={boot.messages}
               selectedStudentId={student?.id}
@@ -749,9 +840,15 @@ export function App() {
             user={user}
             students={boot.students}
             reports={boot.reports}
+            semesterReports={boot.semesterReports}
+            mode={teacherMode}
+            onChangeMode={setTeacherMode}
             dateKey={dateKey}
             onChangeDate={setDateKey}
+            semesterKey={semesterKey}
+            onChangeSemesterKey={setSemesterKey}
             onSelectStudentForInput={setInputStudentId}
+            onSelectStudentForSemester={setSemesterStudentId}
           />
         );
       }

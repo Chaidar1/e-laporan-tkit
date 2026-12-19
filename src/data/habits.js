@@ -187,3 +187,113 @@ export function getWeekDates(baseDateKey) {
     return { label: lbl, dateKey: toDateKey(cur), dayNum: cur.getDate(), month: cur.getMonth() };
   });
 }
+
+export function getSemesterKeyFromDate(dateKey = toDateKey(new Date())) {
+  const [y, m] = String(dateKey || toDateKey(new Date())).split('-').map(Number);
+  if (m >= 7) return `${y}/${y + 1}-S1`;
+  return `${y - 1}/${y}-S2`;
+}
+
+export function getSemesterInfo(semesterKey) {
+  const m = /^(\d{4})\/(\d{4})-S([12])$/.exec(String(semesterKey || ''));
+  if (!m) {
+    const fallback = getSemesterKeyFromDate();
+    return getSemesterInfo(fallback);
+  }
+  const y1 = Number(m[1]);
+  const y2 = Number(m[2]);
+  const semNum = Number(m[3]);
+  const academicYear = `${y1}/${y2}`;
+  if (semNum === 1) {
+    return {
+      key: `${academicYear}-S1`,
+      semNum: 1,
+      academicYear,
+      startDate: `${y1}-07-01`,
+      endDate: `${y1}-12-31`,
+      label: 'Semester 1 (Ganjil)',
+      shortLabel: `Sem 1 · ${academicYear}`,
+      periodText: `Jul–Des ${y1}`,
+      fullLabel: `Semester 1 (Ganjil) · TA ${academicYear} (Jul–Des ${y1})`,
+    };
+  }
+  return {
+    key: `${academicYear}-S2`,
+    semNum: 2,
+    academicYear,
+    startDate: `${y2}-01-01`,
+    endDate: `${y2}-06-30`,
+    label: 'Semester 2 (Genap)',
+    shortLabel: `Sem 2 · ${academicYear}`,
+    periodText: `Jan–Jun ${y2}`,
+    fullLabel: `Semester 2 (Genap) · TA ${academicYear} (Jan–Jun ${y2})`,
+  };
+}
+
+export function getSemesterOptions(baseDateKey = toDateKey(new Date()), extraKeys = []) {
+  const curKey = getSemesterKeyFromDate(baseDateKey);
+  const cur = getSemesterInfo(curKey);
+  const keys = new Set([cur.key]);
+
+  // Tambah 2 semester sebelumnya agar riwayat mudah dilihat
+  let y1 = Number(cur.academicYear.split('/')[0]);
+  let s = cur.semNum;
+  for (let i = 0; i < 2; i += 1) {
+    if (s === 2) {
+      s = 1;
+    } else {
+      s = 2;
+      y1 -= 1;
+    }
+    keys.add(`${y1}/${y1 + 1}-S${s}`);
+  }
+
+  for (const k of extraKeys) {
+    if (/^\d{4}\/\d{4}-S[12]$/.test(String(k || ''))) keys.add(k);
+  }
+
+  return Array.from(keys)
+    .sort((a, b) => b.localeCompare(a))
+    .map((k) => getSemesterInfo(k));
+}
+
+export function computeSemesterDailySuggestions(studentDailyReports, semesterKey, source) {
+  const info = getSemesterInfo(semesterKey);
+  const entries = Object.entries(studentDailyReports || {}).filter(
+    ([dk]) => dk >= info.startDate && dk <= info.endDate
+  );
+
+  let totalDaysWithData = 0;
+  for (const [, rep] of entries) {
+    const hasAny = HABITS.some((h) => (getHabitSourceEntry(rep?.habits, h.id, source)?.level || 0) > 0);
+    if (hasAny) totalDaysWithData += 1;
+  }
+
+  const byHabit = {};
+  for (const h of HABITS) {
+    let sum = 0;
+    let count = 0;
+    let bsbCount = 0;
+    for (const [, rep] of entries) {
+      const lvl = getHabitSourceEntry(rep?.habits, h.id, source)?.level || 0;
+      if (lvl > 0) {
+        sum += lvl;
+        count += 1;
+        if (lvl >= 3) bsbCount += 1;
+      }
+    }
+    const avg = count > 0 ? sum / count : 0;
+    const suggestedLevel = count > 0 ? Math.min(4, Math.max(1, Math.round(avg))) : 0;
+    byHabit[h.id] = { count, avg, suggestedLevel, bsbCount };
+  }
+
+  return { info, totalDaysWithData, byHabit };
+}
+
+export function formatPrintDateId(date = new Date()) {
+  const months = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+  ];
+  return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+}

@@ -3,21 +3,63 @@ import logoImg from '../assets/logo.png';
 import {
   HABITS,
   LEVELS,
+  computeSemesterDailySuggestions,
   formatShortDateId,
   getHabitSourceEntry,
+  getSemesterInfo,
+  getSemesterKeyFromDate,
+  getSemesterOptions,
   getWeekDates,
   toDateKey,
 } from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
+import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
+import { SemesterPrintReport, resolveClassTeacherSignName } from '../components/SemesterPrintReport';
 import { useUDL } from '../context/UDLContext';
 
-export function ParentReportPage({ student, teacherName, reports, dateKey }) {
+export function ParentReportPage({
+  school,
+  student,
+  teacherName,
+  principalName = '',
+  classTeachers = [],
+  reports,
+  semesterReports = {},
+  dateKey,
+  onSaveSemesterReport,
+}) {
   const { settings, speak, t } = useUDL();
-  const [period, setPeriod] = useState('weekly'); // 'daily' | 'weekly' | 'monthly'
+  const [period, setPeriod] = useState('weekly'); // 'daily' | 'weekly' | 'monthly' | 'semester'
   const [reportSource, setReportSource] = useState('teacher'); // 'teacher' | 'parent'
   const [selectedDay, setSelectedDay] = useState(dateKey);
+  const [semesterKey, setSemesterKey] = useState(() => getSemesterKeyFromDate(dateKey));
+  const [showSemesterEditor, setShowSemesterEditor] = useState(false);
 
   const studentReports = reports[student.id] || {};
+  const studentSemMap = semesterReports[student.id] || {};
+  const semesterEntry = studentSemMap[semesterKey] || {
+    habits: {},
+    teacherNote: '',
+    parentNote: '',
+  };
+  const semesterOptions = useMemo(
+    () => getSemesterOptions(dateKey, Object.keys(studentSemMap)),
+    [dateKey, studentSemMap]
+  );
+  const semesterInfo = useMemo(() => getSemesterInfo(semesterKey), [semesterKey]);
+  const parentDailySuggestions = useMemo(
+    () => computeSemesterDailySuggestions(studentReports, semesterKey, 'parent'),
+    [studentReports, semesterKey]
+  );
+  const teacherSignName = useMemo(
+    () =>
+      resolveClassTeacherSignName({
+        student,
+        classTeachers,
+        fallbackName: teacherName,
+      }),
+    [student, classTeachers, teacherName]
+  );
   const todayKey = toDateKey(new Date());
   const weekDays = useMemo(() => getWeekDates(dateKey), [dateKey]);
 
@@ -70,92 +112,135 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
   }, [studentReports, reportSource]);
 
   const dailyEntry = studentReports[selectedDay] || { habits: {}, teacherNote: '' };
+  const semParentFilled = HABITS.filter(
+    (h) => (getHabitSourceEntry(semesterEntry.habits, h.id, 'parent')?.level || 0) > 0
+  ).length;
+  const semTeacherFilled = HABITS.filter(
+    (h) => (getHabitSourceEntry(semesterEntry.habits, h.id, 'teacher')?.level || 0) > 0
+  ).length;
 
   return (
     <div className="scroll-content" style={{ gap: 12 }}>
-      {/* Print-only school header */}
-      <div className="print-only" style={{ borderBottom: '2px solid #0F766E', paddingBottom: 12, marginBottom: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <img src={logoImg} alt="Logo Sekolah" style={{ width: 56, height: 56 }} />
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 800 }}>TK IT Ar-Rahman Al-Ikhlas Sindangkerta</div>
-            <div style={{ fontSize: 13 }}>NPSN 70062732 · E-Laporan 7 Kebiasaan Anak Indonesia Hebat</div>
-            <div style={{ fontSize: 13, fontWeight: 700 }}>
-              Nama Anak: {student.name} ({student.classGroup}) · Wali Murid: {student.parentName}
+      {/* Print-only header / full semester PDF document */}
+      {period === 'semester' ? (
+        <SemesterPrintReport
+          school={school}
+          student={student}
+          semesterKey={semesterKey}
+          semesterEntry={semesterEntry}
+          principalName={principalName}
+          teacherSignName={teacherSignName}
+        />
+      ) : (
+        <div className="print-only" style={{ borderBottom: '2px solid #0F766E', paddingBottom: 12, marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <img src={logoImg} alt="Logo Sekolah" style={{ width: 56, height: 56 }} />
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 800 }}>
+                {school?.name || 'TK IT Ar-Rahman Al-Ikhlas Sindangkerta'}
+              </div>
+              <div style={{ fontSize: 13 }}>
+                NPSN {school?.npsn || '70062732'} · E-Laporan 7 Kebiasaan Anak Indonesia Hebat
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>
+                Nama Anak: {student.name} ({student.classGroup}) · Wali Murid: {student.parentName}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div style={{ minWidth: 0 }}>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
-            {period === 'daily' ? 'Laporan Harian' : period === 'monthly' ? 'Laporan Bulanan' : t.weeklyReportTitle}
-          </h1>
-          <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>{weekRangeLabel}</div>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }} className="no-print">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            aria-label="Unduh laporan sebagai PDF"
-            style={{
-              width: 48,
-              height: 48,
-              flex: 'none',
-              borderRadius: 24,
-              border: '2px solid var(--primary)',
-              background: 'var(--bg-card)',
-              color: 'var(--primary-deep)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <AppIcon name="download" size={24} />
-          </button>
-          <button
-            type="button"
-            onClick={() => speak(`Laporan ${student.name}. ${latestNote}`)}
-            aria-label="Bacakan laporan"
-            className="btn-tts"
-          >
-            <AppIcon name="speaker" size={22} />
-          </button>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', gap: 6 }} className="no-print">
-        {[
-          { id: 'daily', label: t.daily },
-          { id: 'weekly', label: t.weekly },
-          { id: 'monthly', label: t.monthly },
-        ].map((tab) => {
-          const active = period === tab.id;
-          return (
+      <div
+        className={period === 'semester' ? 'no-print' : undefined}
+        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ margin: 0, fontSize: '1.5rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
+              {period === 'daily'
+                ? 'Laporan Harian'
+                : period === 'monthly'
+                ? 'Laporan Bulanan'
+                : period === 'semester'
+                ? t.semesterReportTitle
+                : t.weeklyReportTitle}
+            </h1>
+            <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+              {period === 'semester' ? `${semesterInfo.shortLabel} · ${student.name}` : weekRangeLabel}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }} className="no-print">
             <button
-              key={tab.id}
               type="button"
-              aria-pressed={active}
-              onClick={() => setPeriod(tab.id)}
+              onClick={() => window.print()}
+              aria-label="Unduh laporan sebagai PDF"
               style={{
-                flex: 1,
-                minHeight: 44,
-                borderRadius: 12,
-                border: `2px solid ${active ? 'var(--primary)' : 'var(--border-input)'}`,
-                background: active ? 'var(--primary)' : 'var(--bg-card)',
-                color: active ? 'var(--primary-text)' : 'var(--text-main)',
-                fontSize: '0.9375rem',
-                fontWeight: active ? 800 : 700,
+                width: 48,
+                height: 48,
+                flex: 'none',
+                borderRadius: 24,
+                border: '2px solid var(--primary)',
+                background: 'var(--bg-card)',
+                color: 'var(--primary-deep)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
                 cursor: 'pointer',
               }}
             >
-              {tab.label}
+              <AppIcon name="download" size={24} />
             </button>
-          );
-        })}
-      </div>
+            <button
+              type="button"
+              onClick={() =>
+                speak(
+                  period === 'semester'
+                    ? `Laporan semester ${student.name}, ${semesterInfo.label}. ${semesterEntry.teacherNote || 'Belum ada catatan refleksi semester dari guru.'}`
+                    : `Laporan ${student.name}. ${latestNote}`
+                )
+              }
+              aria-label="Bacakan laporan"
+              className="btn-tts"
+            >
+              <AppIcon name="speaker" size={22} />
+            </button>
+          </div>
+        </div>
+
+        <div
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}
+          className="no-print"
+        >
+          {[
+            { id: 'daily', label: t.daily },
+            { id: 'weekly', label: t.weekly },
+            { id: 'monthly', label: t.monthly },
+            { id: 'semester', label: t.semester },
+          ].map((tab) => {
+            const active = period === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPeriod(tab.id)}
+                style={{
+                  minHeight: 44,
+                  padding: '0 4px',
+                  borderRadius: 12,
+                  border: `2px solid ${active ? 'var(--primary)' : 'var(--border-input)'}`,
+                  background: active ? 'var(--primary)' : 'var(--bg-card)',
+                  color: active ? 'var(--primary-text)' : 'var(--text-main)',
+                  fontSize: '0.84rem',
+                  fontWeight: active ? 800 : 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
 
       {(period === 'weekly' || period === 'monthly') && (
         <div
@@ -501,21 +586,278 @@ export function ParentReportPage({ student, teacherName, reports, dateKey }) {
         </div>
       )}
 
-      <div className="card-surface" style={{ borderRadius: 16, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
-          <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Catatan {teacherName}</div>
-          <button
-            type="button"
-            onClick={() => speak(`Catatan ${teacherName}: ${latestNote}`)}
-            className="btn-pill-outline no-print"
-            style={{ background: 'var(--bg-mint)', color: 'var(--primary-deep)' }}
-          >
-            <AppIcon name="speakerShort" size={20} />
-            {t.listen}
-          </button>
+      {period === 'semester' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* Pemilih Semester & Tombol Isi Rekap Rumah */}
+          <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label htmlFor="parent-semester-select" style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                Pilih Periode Semester
+              </label>
+              <select
+                id="parent-semester-select"
+                value={semesterKey}
+                onChange={(e) => setSemesterKey(e.target.value)}
+                style={{
+                  height: 46,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  padding: '0 12px',
+                  fontSize: '0.9375rem',
+                  fontWeight: 700,
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                }}
+              >
+                {semesterOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.fullLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+              Rekap semester bisa diisi <strong>langsung 1 kali per semester</strong> tanpa harus mengisi harian terlebih dahulu.
+              {parentDailySuggestions.totalDaysWithData > 0 && (
+                <> Tersedia juga saran otomatis dari <strong>{parentDailySuggestions.totalDaysWithData} hari</strong> catatan rumah.</>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {onSaveSemesterReport && (
+                <button
+                  type="button"
+                  onClick={() => setShowSemesterEditor(true)}
+                  className="btn-primary"
+                  style={{ flex: 1.4, minHeight: 48, fontSize: '0.9375rem' }}
+                >
+                  <AppIcon name="home" size={18} />
+                  <span>
+                    {semParentFilled > 0 ? 'Ubah Rekap Rumah' : 'Isi Rekap Rumah'} ({semParentFilled}/7)
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-secondary"
+                style={{ flex: 1, minHeight: 48, fontSize: '0.875rem' }}
+              >
+                <AppIcon name="download" size={18} />
+                <span>Cetak PDF</span>
+              </button>
+            </div>
+
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Status rekap: <strong>Sekolah {semTeacherFilled}/7</strong> · <strong>Rumah {semParentFilled}/7</strong>
+              {principalName ? ` · Tanda tangan PDF: ${principalName} (Kepala Sekolah)` : ''}
+            </div>
+          </div>
+
+          {/* Daftar Perbandingan 7 Kebiasaan per Semester */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {HABITS.map((h) => {
+              const pEntry = getHabitSourceEntry(semesterEntry.habits, h.id, 'parent');
+              const tEntry = getHabitSourceEntry(semesterEntry.habits, h.id, 'teacher');
+              const pLvl = pEntry?.level || 0;
+              const tLvl = tEntry?.level || 0;
+              const pObj = LEVELS[pLvl] || LEVELS[0];
+              const tObj = LEVELS[tLvl] || LEVELS[0];
+              const isDiff = pLvl > 0 && tLvl > 0 && Math.abs(pLvl - tLvl) >= 2;
+
+              return (
+                <div
+                  key={h.id}
+                  className="card-surface"
+                  style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div
+                      style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: 19,
+                        background: h.bg,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flex: 'none',
+                      }}
+                    >
+                      <AppIcon name={h.icon} size={22} color={h.fg} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>
+                        {settings.language === 'su' ? h.nameSu : h.name}
+                      </div>
+                      {isDiff && (
+                        <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#B45309' }}>
+                          Capaian rumah & sekolah berbeda · bahan diskusi saat evaluasi semester
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                    <div
+                      style={{
+                        background: 'var(--bg-subtle)',
+                        borderRadius: 12,
+                        padding: 10,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 800 }}>
+                          <AppIcon name="home" size={14} />
+                          Rumah
+                        </span>
+                        <LevelBars level={pLvl} activeColor={h.fg} height={16} width={5} />
+                      </div>
+                      <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>
+                        {pLvl > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        background: 'var(--bg-mint)',
+                        borderRadius: 12,
+                        padding: 10,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 800 }}>
+                          <AppIcon name="gradCap" size={14} />
+                          Sekolah
+                        </span>
+                        <LevelBars level={tLvl} activeColor={h.fg} height={16} width={5} />
+                      </div>
+                      <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>
+                        {tLvl > 0 ? `${tObj.label} (${tObj.code})` : 'Belum diisi'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {pEntry?.note && (
+                    <div style={{ fontSize: '0.8125rem', background: 'var(--bg-subtle)', padding: '6px 10px', borderRadius: 10 }}>
+                      <strong>Catatan Rumah:</strong> “{pEntry.note}”
+                    </div>
+                  )}
+                  {tEntry?.note && (
+                    <div style={{ fontSize: '0.8125rem', background: 'var(--bg-mint)', padding: '6px 10px', borderRadius: 10 }}>
+                      <strong>Catatan Sekolah:</strong> “{tEntry.note}”
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Refleksi Semester Sekolah & Rumah */}
+          <div className="card-surface" style={{ borderRadius: 16, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Refleksi Semester · {teacherName}</div>
+              <button
+                type="button"
+                onClick={() =>
+                  speak(
+                    `Refleksi semester dari ${teacherName}: ${semesterEntry.teacherNote || 'Belum ada catatan refleksi semester dari sekolah.'}`
+                  )
+                }
+                className="btn-pill-outline no-print"
+                style={{ background: 'var(--bg-mint)', color: 'var(--primary-deep)' }}
+              >
+                <AppIcon name="speakerShort" size={20} />
+                {t.listen}
+              </button>
+            </div>
+            <div style={{ fontSize: '0.875rem', lineHeight: 1.45 }}>
+              {semesterEntry.teacherNote || 'Belum ada catatan refleksi semester dari sekolah.'}
+            </div>
+          </div>
+
+          <div className="card-surface" style={{ borderRadius: 16, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Refleksi Semester · Rumah ({student.parentName})</div>
+            <div style={{ fontSize: '0.875rem', lineHeight: 1.45 }}>
+              {semesterEntry.parentNote || 'Belum diisi. Ketuk tombol "Isi Rekap Rumah" di atas untuk menulis refleksi semester.'}
+            </div>
+          </div>
         </div>
-        <div style={{ fontSize: '0.875rem', lineHeight: 1.4 }}>{latestNote}</div>
+      )}
+
+      {period !== 'semester' && (
+        <div className="card-surface" style={{ borderRadius: 16, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
+            <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Catatan {teacherName}</div>
+            <button
+              type="button"
+              onClick={() => speak(`Catatan ${teacherName}: ${latestNote}`)}
+              className="btn-pill-outline no-print"
+              style={{ background: 'var(--bg-mint)', color: 'var(--primary-deep)' }}
+            >
+              <AppIcon name="speakerShort" size={20} />
+              {t.listen}
+            </button>
+          </div>
+          <div style={{ fontSize: '0.875rem', lineHeight: 1.4 }}>{latestNote}</div>
+        </div>
+      )}
       </div>
+
+      {/* Modal Editor Rekap Rumah Semester */}
+      {showSemesterEditor && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Isi Rekap Rumah Semester"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowSemesterEditor(false);
+          }}
+        >
+          <div className="modal-sheet" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                  Rekap Rumah · {semesterInfo.shortLabel}
+                </h2>
+                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+                  {student.name} ({student.classGroup})
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSemesterEditor(false)}
+                aria-label="Tutup"
+                className="btn-pill-outline"
+                style={{ minHeight: 40, padding: '0 12px' }}
+              >
+                Tutup
+              </button>
+            </div>
+
+            <SemesterRecapEditor
+              student={student}
+              semesterKey={semesterKey}
+              source="parent"
+              semesterEntry={semesterEntry}
+              studentDailyReports={studentReports}
+              onCancel={() => setShowSemesterEditor(false)}
+              onSave={async (payload) => {
+                const ok = await onSaveSemesterReport(payload);
+                if (ok !== false) setShowSemesterEditor(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

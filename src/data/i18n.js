@@ -21,9 +21,11 @@ export const TRANSLATIONS = {
     teacherMessage: (name) => `Pesan ${name}`,
     listen: 'Dengarkan',
     weeklyReportTitle: 'Laporan Pekan Ini',
+    semesterReportTitle: 'Laporan Semester',
     daily: 'Harian',
     weekly: 'Pekanan',
     monthly: 'Bulanan',
+    semester: 'Semester',
     habitStatus: {
       full: 'Terbiasa',
       partial: 'Sebagian',
@@ -101,9 +103,11 @@ export const TRANSLATIONS = {
     teacherMessage: (name) => `Pesen ${name}`,
     listen: 'Dangukeun',
     weeklyReportTitle: 'Laporan Minggon Ieu',
+    semesterReportTitle: 'Laporan Semester',
     daily: 'Sapopoe',
     weekly: 'Minggonan',
     monthly: 'Sasihan',
+    semester: 'Semester',
     habitStatus: {
       full: 'Parantos biasa',
       partial: 'Sapalih',

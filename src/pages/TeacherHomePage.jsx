@@ -155,51 +155,79 @@ export function TeacherHomePage({
 
       {/* Saklar Mode Harian vs Rekap Semester */}
       {onChangeMode && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
           <button
             type="button"
             aria-pressed={mode === 'daily'}
             onClick={() => onChangeMode('daily')}
             style={{
-              minHeight: 44,
-              borderRadius: 14,
-              border: `2px solid ${mode === 'daily' ? 'var(--primary)' : 'var(--border-input)'}`,
-              background: mode === 'daily' ? 'var(--bg-mint)' : 'var(--bg-card)',
-              color: mode === 'daily' ? 'var(--primary-deep)' : 'var(--text-main)',
+              minHeight: 48,
+              borderRadius: 16,
+              border: mode === 'daily' ? '2px solid transparent' : '2px solid var(--border-card)',
+              background:
+                mode === 'daily'
+                  ? settings.theme === 'contrast'
+                    ? '#FFFF00'
+                    : 'var(--warm-gradient)'
+                  : 'var(--bg-card)',
+              color:
+                mode === 'daily'
+                  ? settings.theme === 'contrast'
+                    ? '#000000'
+                    : '#FFFFFF'
+                  : 'var(--text-main)',
               fontSize: '0.875rem',
               fontWeight: 800,
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 7,
+              boxShadow: mode === 'daily' ? '0 6px 14px rgba(234, 88, 12, 0.22)' : 'var(--shadow-card)',
             }}
           >
-            Input Harian
+            <AppIcon name="sun" size={18} />
+            <span>Input Harian</span>
           </button>
           <button
             type="button"
             aria-pressed={mode === 'semester'}
             onClick={() => onChangeMode('semester')}
             style={{
-              minHeight: 44,
-              borderRadius: 14,
-              border: `2px solid ${mode === 'semester' ? 'var(--primary)' : 'var(--border-input)'}`,
-              background: mode === 'semester' ? 'var(--bg-mint)' : 'var(--bg-card)',
-              color: mode === 'semester' ? 'var(--primary-deep)' : 'var(--text-main)',
+              minHeight: 48,
+              borderRadius: 16,
+              border: mode === 'semester' ? '2px solid transparent' : '2px solid var(--border-card)',
+              background:
+                mode === 'semester'
+                  ? settings.theme === 'contrast'
+                    ? '#FFFF00'
+                    : 'var(--primary-gradient)'
+                  : 'var(--bg-card)',
+              color:
+                mode === 'semester'
+                  ? settings.theme === 'contrast'
+                    ? '#000000'
+                    : '#FFFFFF'
+                  : 'var(--text-main)',
               fontSize: '0.875rem',
               fontWeight: 800,
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 7,
+              boxShadow: mode === 'semester' ? '0 6px 14px rgba(13, 148, 136, 0.22)' : 'var(--shadow-card)',
             }}
           >
-            Rekap Semester
+            <AppIcon name="star" size={18} />
+            <span>Rekap Semester</span>
           </button>
         </div>
       )}
 
       <div
+        className="hero-card"
         style={{
-          background: settings.theme === 'contrast' ? '#000000' : 'var(--primary)',
-          border: settings.theme === 'contrast' ? '2px solid #FFFF00' : '0',
-          borderRadius: 20,
-          padding: 16,
-          color: settings.theme === 'dark' ? '#062825' : '#FFFFFF',
           display: 'flex',
           flexDirection: 'column',
           gap: 10,
@@ -387,12 +415,12 @@ export function TeacherHomePage({
                   ? onSelectStudentForSemester?.(s.id)
                   : onSelectStudentForInput(s.id)
               }
-              className="card-surface"
+              className="card-surface habit-card-row"
               style={{
-                minHeight: 68,
+                minHeight: 74,
                 width: '100%',
-                borderRadius: 18,
-                padding: '10px 12px',
+                borderRadius: 20,
+                padding: '10px 13px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 12,
@@ -403,9 +431,9 @@ export function TeacherHomePage({
             >
               <div
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
+                  width: 46,
+                  height: 46,
+                  borderRadius: 16,
                   background: s.abg,
                   color: s.afg,
                   fontSize: '1rem',
@@ -415,6 +443,8 @@ export function TeacherHomePage({
                   justifyContent: 'center',
                   flex: 'none',
                   overflow: 'hidden',
+                  border: '2px solid #FFFFFF',
+                  boxShadow: '0 3px 8px rgba(0,0,0,0.08)',
                 }}
               >
                 {s.photo ? (
@@ -425,11 +455,59 @@ export function TeacherHomePage({
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>{s.name}</div>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {mode === 'semester' ? `Sem ${semesterInfo.semNum} · ` : ''}
-                  Sekolah: {teacherFilled}/7 · Rumah: {parentFilled}/7
-                  {driveArchive ? ' · Drive ✓' : ''}
-                  {s.attention ? ' · Perlu perhatian' : ''}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
+                  <span
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: 'var(--bg-mint)',
+                      color: 'var(--primary-deep)',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                    }}
+                  >
+                    Sekolah {teacherFilled}/7
+                  </span>
+                  <span
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: 'var(--bg-amber)',
+                      color: 'var(--text-amber)',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                    }}
+                  >
+                    Rumah {parentFilled}/7
+                  </span>
+                  {driveArchive && (
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: '#D1FAE5',
+                        color: '#065F46',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      Drive ✓
+                    </span>
+                  )}
+                  {s.attention && (
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: '#FEE2E2',
+                        color: '#991B1B',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      Perhatian
+                    </span>
+                  )}
                 </div>
               </div>
               <div

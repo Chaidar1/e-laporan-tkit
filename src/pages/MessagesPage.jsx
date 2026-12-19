@@ -165,12 +165,15 @@ export function MessagesPage({
 
   return (
     <div className="scroll-content" style={{ gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <div
+        className="hero-pastel-card"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '14px 16px' }}
+      >
         <div style={{ minWidth: 0 }}>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+          <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
             {t.nav.messages}
           </h1>
-          <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-muted)', marginTop: 2 }}>
             {isStaff
               ? `${activeStudent?.name || ''} · Wali: ${activeStudent?.parentName || ''}`
               : `Komunikasi dengan ${displayTeacherName} · ${activeStudent?.name || ''}`}
@@ -330,11 +333,12 @@ export function MessagesPage({
                 maxWidth: '88%',
                 background: isMine ? 'var(--bg-mint)' : 'var(--bg-card)',
                 border: `2px solid ${isMine ? 'var(--primary)' : 'var(--border-card)'}`,
-                borderRadius: 18,
-                padding: '10px 14px',
+                borderRadius: isMine ? '20px 20px 6px 20px' : '20px 20px 20px 6px',
+                padding: '11px 14px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 6,
+                boxShadow: 'var(--shadow-card)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>

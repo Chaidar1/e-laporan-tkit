@@ -152,75 +152,149 @@ export function ParentHomePage({
       </div>
 
       <div
-        className="card-surface"
+        className="hero-pastel-card"
         style={{
           padding: 14,
           display: 'flex',
-          alignItems: 'center',
-          gap: 12,
+          flexDirection: 'column',
+          gap: 10,
         }}
       >
-        <label
-          title="Ubah foto anak"
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 24,
-            background: student.photo ? 'transparent' : 'var(--bg-mint)',
-            color: 'var(--primary-link)',
-            fontSize: '0.75rem',
-            fontWeight: 800,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flex: 'none',
-            overflow: 'hidden',
-            cursor: 'pointer',
-            border: '2px solid var(--border-card)',
-          }}
-        >
-          {student.photo ? (
-            <img src={student.photo} alt={student.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          ) : (
-            student.initials || 'Foto'
-          )}
-          <input type="file" accept="image/*" onChange={handleAvatarUpload} style={{ display: 'none' }} />
-        </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <label
+            title="Ubah foto anak"
+            style={{
+              width: 54,
+              height: 54,
+              borderRadius: 20,
+              background: student.photo ? 'transparent' : student.abg || 'var(--bg-mint)',
+              color: student.afg || 'var(--primary-link)',
+              fontSize: '1rem',
+              fontWeight: 800,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flex: 'none',
+              overflow: 'hidden',
+              cursor: 'pointer',
+              border: '3px solid #FFFFFF',
+              boxShadow: '0 4px 12px rgba(13, 148, 136, 0.16)',
+            }}
+          >
+            {student.photo ? (
+              <img src={student.photo} alt={student.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              student.initials || 'Foto'
+            )}
+            <input type="file" accept="image/*" onChange={handleAvatarUpload} style={{ display: 'none' }} />
+          </label>
 
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: '1.125rem', fontWeight: 800, lineHeight: 1.2 }}>{student.name}</div>
-          <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>{student.classGroup}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '1.125rem', fontWeight: 800, lineHeight: 1.2, color: 'var(--primary-deep)' }}>
+              {student.name}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  padding: '2px 10px',
+                  borderRadius: 999,
+                  background: 'var(--bg-card)',
+                  border: '1.5px solid var(--border-card)',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  color: 'var(--primary-link)',
+                }}
+              >
+                {student.classGroup}
+              </span>
+              {parentFilledCount === 7 && teacherFilledCount === 7 && (
+                <span
+                  style={{
+                    padding: '2px 9px',
+                    borderRadius: 999,
+                    background: '#D1FAE5',
+                    color: '#065F46',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                  }}
+                >
+                  <AppIcon name="star" size={12} />
+                  Lengkap 7/7!
+                </span>
+              )}
+            </div>
+          </div>
+
+          <label
+            style={{
+              padding: '7px 12px',
+              borderRadius: 16,
+              background: 'var(--bg-amber)',
+              color: 'var(--text-amber)',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              textAlign: 'center',
+              cursor: 'pointer',
+              position: 'relative',
+              border: '2px solid rgba(255,255,255,0.75)',
+              boxShadow: '0 3px 8px rgba(180, 83, 9, 0.12)',
+            }}
+          >
+            {datePill.dayName}
+            <br />
+            {datePill.dateText}
+            <input
+              type="date"
+              aria-label="Pilih tanggal"
+              value={dateKey}
+              onChange={(e) => e.target.value && onChangeDate(e.target.value)}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                opacity: 0,
+                cursor: 'pointer',
+              }}
+            />
+          </label>
         </div>
 
-        <label
-          style={{
-            padding: '6px 12px',
-            borderRadius: 14,
-            background: 'var(--bg-amber)',
-            color: 'var(--text-amber)',
-            fontSize: '0.8125rem',
-            fontWeight: 800,
-            textAlign: 'center',
-            cursor: 'pointer',
-            position: 'relative',
-          }}
-        >
-          {datePill.dayName}
-          <br />
-          {datePill.dateText}
-          <input
-            type="date"
-            aria-label="Pilih tanggal"
-            value={dateKey}
-            onChange={(e) => e.target.value && onChangeDate(e.target.value)}
+        {/* Bilah Progres Ceria Harian */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-muted)' }}>
+            <span>Progres 7 Kebiasaan Hari Ini</span>
+            <span style={{ color: 'var(--primary-deep)' }}>
+              {Math.round(((viewSource === 'parent' ? parentFilledCount : teacherFilledCount) / 7) * 100)}%
+            </span>
+          </div>
+          <div
             style={{
-              position: 'absolute',
-              inset: 0,
-              opacity: 0,
-              cursor: 'pointer',
+              height: 10,
+              borderRadius: 999,
+              background: 'rgba(255,255,255,0.75)',
+              border: '1px solid var(--border-card)',
+              overflow: 'hidden',
             }}
-          />
-        </label>
+            aria-hidden="true"
+          >
+            <div
+              style={{
+                width: `${Math.round(((viewSource === 'parent' ? parentFilledCount : teacherFilledCount) / 7) * 100)}%`,
+                height: '100%',
+                borderRadius: 999,
+                background:
+                  settings.theme === 'contrast'
+                    ? '#FFFF00'
+                    : viewSource === 'parent'
+                    ? 'var(--warm-gradient)'
+                    : 'var(--primary-gradient)',
+                transition: 'width 0.25s ease',
+              }}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Pemisah Jelas: Catatan Rumah (Wali) vs Dari Sekolah (Guru) */}
@@ -239,24 +313,55 @@ export function ParentHomePage({
           aria-selected={viewSource === 'parent'}
           onClick={() => setViewSource('parent')}
           style={{
-            minHeight: 54,
-            borderRadius: 16,
-            padding: '8px 10px',
-            border: viewSource === 'parent' ? '3px solid var(--primary)' : '2px solid var(--border-card)',
-            background: viewSource === 'parent' ? 'var(--primary)' : 'var(--bg-card)',
-            color: viewSource === 'parent' ? 'var(--primary-text)' : 'var(--text-main)',
+            minHeight: 58,
+            borderRadius: 18,
+            padding: '8px 12px',
+            border:
+              viewSource === 'parent'
+                ? `2px solid ${settings.theme === 'contrast' ? '#FFFF00' : 'transparent'}`
+                : '2px solid var(--border-card)',
+            background:
+              viewSource === 'parent'
+                ? settings.theme === 'contrast'
+                  ? '#FFFF00'
+                  : 'var(--warm-gradient)'
+                : 'var(--bg-card)',
+            color:
+              viewSource === 'parent'
+                ? settings.theme === 'contrast'
+                  ? '#000000'
+                  : '#FFFFFF'
+                : 'var(--text-main)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,
             cursor: 'pointer',
             textAlign: 'left',
+            boxShadow:
+              viewSource === 'parent'
+                ? '0 6px 16px rgba(234, 88, 12, 0.24)'
+                : 'var(--shadow-card)',
           }}
         >
-          <AppIcon name="home" size={20} />
+          <span
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 12,
+              background: viewSource === 'parent' ? 'rgba(255,255,255,0.22)' : 'var(--bg-amber)',
+              color: viewSource === 'parent' ? 'inherit' : 'var(--text-amber)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flex: 'none',
+            }}
+          >
+            <AppIcon name="home" size={19} />
+          </span>
           <div>
             <div style={{ fontSize: '0.875rem', fontWeight: 800, lineHeight: 1.15 }}>Catatan Rumah</div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.9 }}>
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, opacity: 0.92 }}>
               Isi wali · {parentFilledCount}/7
             </div>
           </div>
@@ -268,24 +373,55 @@ export function ParentHomePage({
           aria-selected={viewSource === 'teacher'}
           onClick={() => setViewSource('teacher')}
           style={{
-            minHeight: 54,
-            borderRadius: 16,
-            padding: '8px 10px',
-            border: viewSource === 'teacher' ? '3px solid var(--primary)' : '2px solid var(--border-card)',
-            background: viewSource === 'teacher' ? 'var(--primary)' : 'var(--bg-card)',
-            color: viewSource === 'teacher' ? 'var(--primary-text)' : 'var(--text-main)',
+            minHeight: 58,
+            borderRadius: 18,
+            padding: '8px 12px',
+            border:
+              viewSource === 'teacher'
+                ? `2px solid ${settings.theme === 'contrast' ? '#FFFF00' : 'transparent'}`
+                : '2px solid var(--border-card)',
+            background:
+              viewSource === 'teacher'
+                ? settings.theme === 'contrast'
+                  ? '#FFFF00'
+                  : 'var(--primary-gradient)'
+                : 'var(--bg-card)',
+            color:
+              viewSource === 'teacher'
+                ? settings.theme === 'contrast'
+                  ? '#000000'
+                  : '#FFFFFF'
+                : 'var(--text-main)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,
             cursor: 'pointer',
             textAlign: 'left',
+            boxShadow:
+              viewSource === 'teacher'
+                ? '0 6px 16px rgba(13, 148, 136, 0.24)'
+                : 'var(--shadow-card)',
           }}
         >
-          <AppIcon name="gradCap" size={20} />
+          <span
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 12,
+              background: viewSource === 'teacher' ? 'rgba(255,255,255,0.22)' : 'var(--bg-mint)',
+              color: viewSource === 'teacher' ? 'inherit' : 'var(--primary-deep)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flex: 'none',
+            }}
+          >
+            <AppIcon name="gradCap" size={19} />
+          </span>
           <div>
             <div style={{ fontSize: '0.875rem', fontWeight: 800, lineHeight: 1.15 }}>Dari Sekolah</div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.9 }}>
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, opacity: 0.92 }}>
               Isi guru · {teacherFilledCount}/7
             </div>
           </div>
@@ -353,8 +489,8 @@ export function ParentHomePage({
             const isLight = settings.theme === 'light';
 
             const cardBg = activeLvl > 0 ? (isLight ? h.bg : 'var(--bg-card)') : 'var(--bg-card)';
-            const iconBg = activeLvl > 0 ? (isLight ? '#FFFFFF' : h.bg) : 'var(--bg-subtle)';
-            const borderColor = activeLvl > 0 ? (isLight ? h.bg : 'var(--primary)') : 'var(--border-input)';
+            const iconBg = activeLvl > 0 ? (isLight ? '#FFFFFF' : h.bg) : h.bg;
+            const borderColor = activeLvl > 0 ? (isLight ? h.bg : 'var(--primary)') : isLight ? h.bg : 'var(--border-input)';
 
             const isDiff = pLvl > 0 && tLvl > 0 && Math.abs(pLvl - tLvl) >= 2;
 
@@ -365,10 +501,10 @@ export function ParentHomePage({
                 onClick={() => handleCardClick(h)}
                 className="habit-card-row"
                 style={{
-                  minHeight: 64,
+                  minHeight: 68,
                   width: '100%',
-                  borderRadius: 16,
-                  padding: '9px 12px',
+                  borderRadius: 20,
+                  padding: '10px 13px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
@@ -380,15 +516,13 @@ export function ParentHomePage({
                 }}
               >
                 <div
+                  className="paud-icon-badge"
                   style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 20,
+                    width: 44,
+                    height: 44,
+                    borderRadius: 16,
                     background: iconBg,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flex: 'none',
+                    border: activeLvl > 0 && isLight ? '2px solid rgba(255,255,255,0.9)' : '2px solid rgba(255,255,255,0.6)',
                   }}
                 >
                   <AppIcon name={h.icon} size={24} color={h.fg} />

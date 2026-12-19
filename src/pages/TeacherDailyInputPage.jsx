@@ -112,15 +112,18 @@ export function TeacherDailyInputPage({
 
   return (
     <div className="scroll-content" style={{ gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 48 }}>
+      <div
+        className="hero-pastel-card"
+        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px' }}
+      >
         <button
           type="button"
           onClick={onBack}
           aria-label="Kembali ke daftar anak"
           style={{
-            width: 48,
-            height: 48,
-            borderRadius: 24,
+            width: 44,
+            height: 44,
+            borderRadius: 22,
             border: '2px solid var(--primary)',
             background: 'var(--bg-card)',
             display: 'flex',
@@ -129,22 +132,23 @@ export function TeacherDailyInputPage({
             flex: 'none',
             cursor: 'pointer',
             color: 'var(--primary-deep)',
+            boxShadow: 'var(--shadow-card)',
           }}
         >
-          <AppIcon name="back" size={24} strokeWidth={2.5} />
+          <AppIcon name="back" size={22} strokeWidth={2.5} />
         </button>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <h1 style={{ margin: 0, fontSize: '1.25rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
+          <h1 style={{ margin: 0, fontSize: '1.2rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
             {t.dailyReportTitle}
           </h1>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-muted)', marginTop: 2 }}>
             {student.name} · {student.classGroup} · {formatShortDateId(dateKey)}
           </div>
         </div>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div style={{ display: 'flex', gap: 4, alignItems: 'center', height: 18 }}>
+        <div style={{ display: 'flex', gap: 5, alignItems: 'center', height: 20 }}>
           {HABITS.map((h, i) => {
             const isCurrent = i === stepIdx;
             const isDone = (getHabitSourceEntry(dayData.habits, h.id, 'teacher')?.level || 0) > 0;
@@ -156,16 +160,22 @@ export function TeacherDailyInputPage({
                 onClick={() => setStepIdx(i)}
                 style={{
                   flex: 1,
-                  height: isCurrent ? 16 : 10,
+                  height: isCurrent ? 16 : 11,
                   padding: 0,
-                  borderRadius: 6,
+                  borderRadius: 999,
                   cursor: 'pointer',
-                  background: isCurrent ? '#FFD35C' : isDone ? 'var(--primary)' : '#FFFFFF',
-                  border: isCurrent
-                    ? '2px solid #5C3300'
+                  background: isCurrent
+                    ? h.bg
                     : isDone
-                    ? '2px solid var(--primary)'
-                    : '2px solid #9CA3AF',
+                    ? settings.theme === 'light'
+                      ? h.fg
+                      : 'var(--primary)'
+                    : 'var(--bg-card)',
+                  border: isCurrent
+                    ? `2.5px solid ${h.fg}`
+                    : isDone
+                    ? `2px solid ${settings.theme === 'light' ? h.fg : 'var(--primary)'}`
+                    : '2px solid var(--border-input)',
                 }}
               />
             );

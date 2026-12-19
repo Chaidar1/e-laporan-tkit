@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import logoImg from '../assets/logo.png';
+import { HABITS } from '../data/habits';
 import { AppIcon } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
 export function LoginPage({ onLogin, onOpenUDL }) {
-  const { speak, t } = useUDL();
+  const { settings, speak, t } = useUDL();
+  const isLight = settings.theme === 'light';
   const [role, setRole] = useState('parent'); // 'parent' | 'teacher'
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
@@ -55,36 +57,81 @@ export function LoginPage({ onLogin, onOpenUDL }) {
         </button>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center' }}>
-        <img
-          src={logoImg}
-          alt="Logo TK IT Ar-Rahman Al-Ikhlas Sindangkerta"
-          style={{ width: 88, height: 88, objectFit: 'contain' }}
-        />
-        <h1 style={{ margin: '6px 0 0', fontSize: '1.5rem', lineHeight: 1.25, fontWeight: 800, color: 'var(--primary-deep)', whiteSpace: 'pre-line' }}>
+      <div
+        className="hero-pastel-card"
+        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', padding: '18px 16px' }}
+      >
+        <div
+          style={{
+            width: 96,
+            height: 96,
+            borderRadius: 48,
+            background: '#FFFFFF',
+            border: '4px solid rgba(255,255,255,0.9)',
+            boxShadow: '0 8px 22px rgba(13, 148, 136, 0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 6,
+          }}
+        >
+          <img
+            src={logoImg}
+            alt="Logo TK IT Ar-Rahman Al-Ikhlas Sindangkerta"
+            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+          />
+        </div>
+        <h1 style={{ margin: '4px 0 0', fontSize: '1.45rem', lineHeight: 1.22, fontWeight: 800, color: 'var(--primary-deep)', whiteSpace: 'pre-line' }}>
           {t.appTitle}
         </h1>
-        <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+        <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--text-main)' }}>
           {t.schoolName}
         </div>
         <div
           style={{
-            marginTop: 2,
-            padding: '4px 12px',
-            borderRadius: 14,
+            padding: '4px 14px',
+            borderRadius: 999,
             background: 'var(--bg-amber)',
             color: 'var(--text-amber)',
             fontSize: '0.8125rem',
             fontWeight: 800,
+            boxShadow: '0 2px 6px rgba(180, 83, 9, 0.12)',
           }}
         >
           NPSN 70062732
         </div>
+
+        {/* Pita 7 Ikon Kebiasaan Ceria */}
+        <div className="rainbow-dots-row paud-decor" style={{ marginTop: 4 }} aria-hidden="true">
+          {HABITS.map((h) => (
+            <span
+              key={h.id}
+              title={h.name}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 11,
+                background: h.bg,
+                border: '2px solid #FFFFFF',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+              }}
+            >
+              <AppIcon name={h.icon} size={16} color={h.fg} />
+            </span>
+          ))}
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form
+        onSubmit={handleSubmit}
+        className="card-surface"
+        style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}
+      >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>{t.loginAs}</div>
+          <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--primary-deep)' }}>{t.loginAs}</div>
           <div style={{ display: 'flex', gap: 10 }}>
             <button
               type="button"
@@ -95,10 +142,18 @@ export function LoginPage({ onLogin, onOpenUDL }) {
               }}
               style={{
                 flex: 1,
-                minHeight: 104,
-                borderRadius: 18,
-                border: role === 'parent' ? '3px solid var(--primary)' : '2px solid var(--border-input)',
-                background: role === 'parent' ? 'var(--bg-mint)' : 'var(--bg-card)',
+                minHeight: 110,
+                borderRadius: 20,
+                border:
+                  role === 'parent'
+                    ? `3px solid ${isLight ? '#EA580C' : 'var(--primary)'}`
+                    : '2px solid var(--border-card)',
+                background:
+                  role === 'parent'
+                    ? isLight
+                      ? 'linear-gradient(135deg, #FFF7E0 0%, #FFE8D6 100%)'
+                      : 'var(--bg-mint)'
+                    : 'var(--bg-card)',
                 padding: 12,
                 display: 'flex',
                 flexDirection: 'column',
@@ -107,18 +162,29 @@ export function LoginPage({ onLogin, onOpenUDL }) {
                 textAlign: 'left',
                 color: 'var(--text-main)',
                 cursor: 'pointer',
+                boxShadow: role === 'parent' ? '0 6px 16px rgba(234, 88, 12, 0.14)' : 'var(--shadow-card)',
               }}
             >
               <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <AppIcon name="people" size={30} color={role === 'parent' ? 'var(--primary-deep)' : 'var(--text-muted)'} />
+                <span
+                  className="paud-icon-badge"
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 14,
+                    background: isLight ? '#FFE7B0' : 'var(--bg-amber)',
+                  }}
+                >
+                  <AppIcon name="people" size={24} color={isLight ? '#9A3412' : 'var(--text-amber)'} />
+                </span>
                 {role === 'parent' && (
                   <span
                     style={{
                       width: 26,
                       height: 26,
                       borderRadius: 13,
-                      background: 'var(--primary)',
-                      color: 'var(--primary-text)',
+                      background: isLight ? '#EA580C' : 'var(--primary)',
+                      color: '#FFFFFF',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -129,8 +195,8 @@ export function LoginPage({ onLogin, onOpenUDL }) {
                 )}
               </div>
               <div>
-                <div style={{ fontSize: '1.125rem', fontWeight: 800 }}>{t.parentRole}</div>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{t.parentRoleSub}</div>
+                <div style={{ fontSize: '1.0625rem', fontWeight: 800 }}>{t.parentRole}</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>{t.parentRoleSub}</div>
               </div>
             </button>
 
@@ -143,10 +209,15 @@ export function LoginPage({ onLogin, onOpenUDL }) {
               }}
               style={{
                 flex: 1,
-                minHeight: 104,
-                borderRadius: 18,
-                border: role === 'teacher' ? '3px solid var(--primary)' : '2px solid var(--border-input)',
-                background: role === 'teacher' ? 'var(--bg-mint)' : 'var(--bg-card)',
+                minHeight: 110,
+                borderRadius: 20,
+                border: role === 'teacher' ? '3px solid var(--primary)' : '2px solid var(--border-card)',
+                background:
+                  role === 'teacher'
+                    ? isLight
+                      ? 'linear-gradient(135deg, #E2F8F3 0%, #DFF0FF 100%)'
+                      : 'var(--bg-mint)'
+                    : 'var(--bg-card)',
                 padding: 12,
                 display: 'flex',
                 flexDirection: 'column',
@@ -155,10 +226,21 @@ export function LoginPage({ onLogin, onOpenUDL }) {
                 textAlign: 'left',
                 color: 'var(--text-main)',
                 cursor: 'pointer',
+                boxShadow: role === 'teacher' ? '0 6px 16px rgba(13, 148, 136, 0.16)' : 'var(--shadow-card)',
               }}
             >
               <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <AppIcon name="gradCap" size={30} color={role === 'teacher' ? 'var(--primary-deep)' : 'var(--text-muted)'} />
+                <span
+                  className="paud-icon-badge"
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 14,
+                    background: isLight ? '#CFE2FF' : 'var(--bg-sky)',
+                  }}
+                >
+                  <AppIcon name="gradCap" size={24} color={isLight ? '#124A9C' : 'var(--text-sky)'} />
+                </span>
                 {role === 'teacher' && (
                   <span
                     style={{
@@ -177,8 +259,8 @@ export function LoginPage({ onLogin, onOpenUDL }) {
                 )}
               </div>
               <div>
-                <div style={{ fontSize: '1.125rem', fontWeight: 800 }}>{t.teacherRole}</div>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{t.teacherRoleSub}</div>
+                <div style={{ fontSize: '1.0625rem', fontWeight: 800 }}>{t.teacherRole}</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>{t.teacherRoleSub}</div>
               </div>
             </button>
           </div>

@@ -208,9 +208,12 @@ export function ParentReportPage({
       />
 
       <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div
+          className="hero-pastel-card"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '14px 16px' }}
+        >
           <div style={{ minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: '1.5rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
+            <h1 style={{ margin: 0, fontSize: '1.4rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--primary-deep)' }}>
               {period === 'daily'
                 ? 'Laporan Harian'
                 : period === 'monthly'
@@ -219,7 +222,7 @@ export function ParentReportPage({
                 ? t.semesterReportTitle
                 : t.weeklyReportTitle}
             </h1>
-            <div style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-muted)', marginTop: 3 }}>
               {period === 'semester'
                 ? `${semesterInfo.shortLabel} · ${student.name}`
                 : period === 'monthly'
@@ -235,10 +238,10 @@ export function ParentReportPage({
               onClick={handleTryPrint}
               aria-label="Unduh laporan sebagai PDF"
               style={{
-                width: 48,
-                height: 48,
+                width: 46,
+                height: 46,
                 flex: 'none',
-                borderRadius: 24,
+                borderRadius: 23,
                 border: '2px solid var(--primary)',
                 background: 'var(--bg-card)',
                 color: 'var(--primary-deep)',
@@ -246,9 +249,10 @@ export function ParentReportPage({
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
+                boxShadow: 'var(--shadow-card)',
               }}
             >
-              <AppIcon name="download" size={24} />
+              <AppIcon name="download" size={22} />
             </button>
             <button
               type="button"
@@ -261,15 +265,22 @@ export function ParentReportPage({
               }
               aria-label="Bacakan laporan"
               className="btn-tts"
+              style={{ minWidth: 46, minHeight: 46 }}
             >
-              <AppIcon name="speaker" size={22} />
+              <AppIcon name="speaker" size={20} />
             </button>
           </div>
         </div>
 
         <div
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}
-          className="no-print"
+          className="card-surface no-print"
+          style={{
+            padding: 5,
+            borderRadius: 18,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: 5,
+          }}
         >
           {[
             { id: 'daily', label: t.daily },
@@ -285,15 +296,24 @@ export function ParentReportPage({
                 aria-pressed={active}
                 onClick={() => setPeriod(tab.id)}
                 style={{
-                  minHeight: 44,
+                  minHeight: 42,
                   padding: '0 4px',
-                  borderRadius: 12,
-                  border: `2px solid ${active ? 'var(--primary)' : 'var(--border-input)'}`,
-                  background: active ? 'var(--primary)' : 'var(--bg-card)',
-                  color: active ? 'var(--primary-text)' : 'var(--text-main)',
-                  fontSize: '0.84rem',
-                  fontWeight: active ? 800 : 700,
+                  borderRadius: 13,
+                  border: 0,
+                  background: active
+                    ? settings.theme === 'contrast'
+                      ? '#FFFF00'
+                      : 'var(--primary-gradient)'
+                    : 'transparent',
+                  color: active
+                    ? settings.theme === 'contrast'
+                      ? '#000000'
+                      : '#FFFFFF'
+                    : 'var(--text-muted)',
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
                   cursor: 'pointer',
+                  boxShadow: active ? '0 3px 10px rgba(13, 148, 136, 0.22)' : 'none',
                 }}
               >
                 {tab.label}

@@ -39,7 +39,21 @@ export function BottomNav({ role, activeTab, onChangeTab, unreadCount = 0 }) {
             className={`nav-item ${active ? 'active' : ''}`}
             style={{ position: 'relative' }}
           >
-            <AppIcon name={item.icon} size={24} />
+            {active && (
+              <span
+                aria-hidden="true"
+                className="paud-decor"
+                style={{
+                  position: 'absolute',
+                  top: 4,
+                  width: 22,
+                  height: 3.5,
+                  borderRadius: 999,
+                  background: 'var(--primary)',
+                }}
+              />
+            )}
+            <AppIcon name={item.icon} size={23} />
             <span>{item.label}</span>
             {item.badge > 0 && (
               <span

@@ -49,7 +49,7 @@ function UDLSwitch({ label, description, checked, onChange }) {
 }
 
 export function UDLScreen({ onBack }) {
-  const { settings, updateSetting, resetUdl, speak, t } = useUDL();
+  const { settings, updateSetting, resetUdl, speak, ttsSource, ttsError, t } = useUDL();
 
   const fontScales = [
     { val: 100, previewPx: 14, label: 'Huruf 100 persen' },
@@ -186,9 +186,9 @@ export function UDLScreen({ onBack }) {
           <div style={{ fontSize: '1rem', fontWeight: 800 }}>Karakter Suara Pemandu</div>
           <div style={{ display: 'flex', gap: 6 }}>
             {[
-              { id: 'ceria', label: 'Anak 5 Th' },
-              { id: 'lembut', label: 'Ramah Lembut' },
-              { id: 'alami', label: 'Alami' },
+              { id: 'ceria', label: 'Anak 5 Th (Ringan)' },
+              { id: 'lembut', label: 'Anak Laki-laki' },
+              { id: 'alami', label: 'Guru Ramah' },
             ].map((vs) => {
               const active = (settings.voiceStyle || 'ceria') === vs.id;
               return (
@@ -199,7 +199,7 @@ export function UDLScreen({ onBack }) {
                   onClick={() => {
                     updateSetting('voiceStyle', vs.id);
                     setTimeout(() => {
-                      speak(`Assalamu'alaikum! Ini contoh suara pemandu ${vs.label} TK IT Ar-Rahman Al-Ikhlas.`);
+                      speak(`Assalamu'alaikum! Halo, aku pemandu ceria TK IT Ar-Rahman Al-Ikhlas.`);
                     }, 60);
                   }}
                   style={{
@@ -209,7 +209,7 @@ export function UDLScreen({ onBack }) {
                     border: `2px solid ${active ? 'var(--primary)' : 'var(--border-input)'}`,
                     background: active ? 'var(--primary)' : 'var(--bg-card)',
                     color: active ? 'var(--primary-text)' : 'var(--text-main)',
-                    fontSize: '0.84rem',
+                    fontSize: '0.8rem',
                     fontWeight: active ? 800 : 700,
                     cursor: 'pointer',
                   }}
@@ -219,6 +219,16 @@ export function UDLScreen({ onBack }) {
               );
             })}
           </div>
+          {ttsSource === 'gemini' && (
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#065F46', background: '#ECFDF5', padding: '6px 10px', borderRadius: 10 }}>
+              ● Suara natural Gemini TTS aktif
+            </div>
+          )}
+          {ttsSource === 'browser' && (
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#92400E', background: '#FEF3C7', padding: '6px 10px', borderRadius: 10 }}>
+              ● Sedang memakai suara bawaan perangkat{ttsError ? ` (${ttsError})` : ''}
+            </div>
+          )}
         </div>
 
         <div

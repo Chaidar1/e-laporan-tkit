@@ -1967,20 +1967,20 @@ function buildGeminiTtsSpec(text, voiceStyle) {
   const customVoice = String(process.env.GEMINI_TTS_VOICE || '').trim();
   if (style === 'lembut') {
     return {
-      voiceName: customVoice || 'Aoede',
-      prompt: `Bacakan teks Bahasa Indonesia berikut dengan suara hangat, lembut, dan ramah seperti guru TK yang penuh kasih sayang. Ucapkan hanya isi teks berikut dengan pelafalan sangat jelas:\n\n${text}`,
+      voiceName: customVoice || 'Puck',
+      prompt: `Berperanlah sebagai anak laki-laki TK Indonesia usia 5 tahun yang ramah, polos, ringan, dan bersemangat (nada ringan, tidak berat, pengucapan Bahasa Indonesia sangat alami seperti kartun anak Indonesia). Bacakan HANYA teks berikut tanpa menambahkan kata lain:\n\n${text}`,
     };
   }
   if (style === 'alami') {
     return {
-      voiceName: customVoice || 'Kore',
-      prompt: `Bacakan teks Bahasa Indonesia berikut secara alami, jelas, tenang, dan ramah. Ucapkan hanya isi teks berikut:\n\n${text}`,
+      voiceName: customVoice || 'Aoede',
+      prompt: `Bacakan teks Bahasa Indonesia berikut dengan suara hangat, lembut, dan jelas seperti guru TK yang penyayang. Ucapkan HANYA isi teks berikut:\n\n${text}`,
     };
   }
-  // Default: 'ceria' — karakter maskot anak laki-laki Indonesia usia 5 tahun yang natural
+  // Default: 'ceria' — Leda (Youthful) diarahkan khusus sebagai suara anak 5 tahun ringan & ceria (seperti pengisi suara kartun anak Indonesia)
   return {
-    voiceName: customVoice || 'Puck',
-    prompt: `Ucapkan teks Bahasa Indonesia berikut dengan suara yang sangat alami seperti anak laki-laki Indonesia usia 5 tahun yang ceria, polos, bersemangat, lembut, dan pengucapannya jelas serta tidak terburu-buru. Jangan menambahkan komentar atau kata lain di luar teks ini:\n\n${text}`,
+    voiceName: customVoice || 'Leda',
+    prompt: `Berperanlah sebagai karakter kartun anak laki-laki TK Indonesia usia 5 tahun yang sangat menggemaskan, bersuara ringan, ceria, polos, lincah, dan sama sekali tidak berat (seperti suara anak kecil Indonesia usia 5 tahun yang nyata saat bercerita dengan ramah dan pelafalan jelas). Ucapkan HANYA teks berikut tanpa menambahkan komentar atau kata lain:\n\n${text}`,
   };
 }
 
@@ -1989,7 +1989,9 @@ async function handleTts(req, res) {
     throw new HttpError(429, 'Terlalu banyak permintaan suara. Coba lagi beberapa saat.');
   }
 
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = String(process.env.GEMINI_API_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
   if (!apiKey) {
     throw new HttpError(
       503,

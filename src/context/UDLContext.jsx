@@ -81,6 +81,8 @@ export function UDLProvider({ children }) {
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [spokenText, setSpokenText] = useState('');
   const [lastSpokenText, setLastSpokenText] = useState('');
+  const [ttsSource, setTtsSource] = useState(''); // 'gemini' | 'browser' | ''
+  const [ttsError, setTtsError] = useState('');
 
   const voicesRef = useRef([]);
   const audioRef = useRef(null);
@@ -181,6 +183,7 @@ export function UDLProvider({ children }) {
         };
         setIsLoadingAudio(false);
         setIsSpeaking(true);
+        setTtsSource('browser');
         window.speechSynthesis.speak(utter);
       } catch {
         setIsLoadingAudio(false);
@@ -202,6 +205,8 @@ export function UDLProvider({ children }) {
           if (reqId !== reqIdRef.current) return;
           setIsLoadingAudio(false);
           setIsSpeaking(true);
+          setTtsSource('gemini');
+          setTtsError('');
           setSpokenText(clean);
         };
         audio.onended = () => {
@@ -295,10 +300,13 @@ export function UDLProvider({ children }) {
           if (reqId !== reqIdRef.current) return;
           if (resp.status === 503) {
             geminiDisabledRef.current = true;
+            setTtsError('GEMINI_API_KEY belum diatur di server.');
             speakBrowserFallback(clean, reqId);
             return;
           }
           if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            setTtsError(errJson?.error || `Gemini TTS error (${resp.status})`);
             speakBrowserFallback(clean, reqId);
             return;
           }
@@ -370,6 +378,8 @@ export function UDLProvider({ children }) {
       isLoadingAudio,
       spokenText,
       lastSpokenText,
+      ttsSource,
+      ttsError,
       t,
     }),
     [
@@ -382,6 +392,8 @@ export function UDLProvider({ children }) {
       isLoadingAudio,
       spokenText,
       lastSpokenText,
+      ttsSource,
+      ttsError,
       t,
     ]
   );

@@ -173,15 +173,18 @@ select:focus-visible {
 
 .app-viewport {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   justify-content: center;
   background: var(--bg-outer);
+  overflow-x: clip;
 }
 
 .app-shell {
   width: 100%;
-  max-width: 480px;
+  max-width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg-page);
   background-image:
     radial-gradient(circle at 8% 4%, rgba(255, 224, 150, 0.34) 0%, transparent 32%),
@@ -191,6 +194,31 @@ select:focus-visible {
   flex-direction: column;
   position: relative;
   box-shadow: var(--shadow-shell);
+}
+
+/* Tablet & Desktop: bingkai aplikasi lebih proporsional & elegan */
+@media (min-width: 640px) {
+  .app-viewport {
+    padding: 18px 16px;
+  }
+  .app-shell {
+    max-width: 600px;
+    min-height: calc(100dvh - 36px);
+    border-radius: 28px;
+    overflow: hidden;
+  }
+  .app-shell.wide-shell {
+    max-width: 920px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell {
+    max-width: 680px;
+  }
+  .app-shell.wide-shell {
+    max-width: 1020px;
+  }
 }
 
 /* Pita 7 warna ceria khas 7 Kebiasaan di bagian paling atas */
@@ -214,16 +242,25 @@ html[data-simple-mode='true'] .app-shell {
   background-image: none;
 }
 
-.app-shell.wide-shell {
-  max-width: 1060px;
-}
-
 .scroll-content {
   flex: 1;
-  padding: 18px 18px 26px;
+  padding: 16px 14px 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+}
+
+@media (min-width: 420px) {
+  .scroll-content {
+    padding: 18px 18px 26px;
+  }
+}
+
+@media (min-width: 640px) {
+  .scroll-content {
+    padding: 22px 24px 28px;
+  }
 }
 
 .bottom-nav {
@@ -234,7 +271,7 @@ html[data-simple-mode='true'] .app-shell {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 2px solid var(--border-card);
-  padding: 8px 12px 12px;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
   display: flex;
   gap: 6px;
   box-shadow: 0 -6px 20px rgba(15, 118, 110, 0.06);
@@ -461,7 +498,112 @@ html[data-theme='contrast'] .paud-svg-icon * {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Grid responsif lintas ukuran layar (320px HP s.d. Desktop) & huruf UDL besar */
+.responsive-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 359px) {
+  .responsive-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.responsive-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 379px) {
+  .responsive-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.responsive-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+@media (max-width: 399px) {
+  .responsive-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.level-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (min-width: 460px) {
+  .level-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Matriks 7 hari pada Laporan Pekanan: menumpuk rapi di HP sempit (< 390px) */
+.weekly-matrix-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weekly-matrix-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.weekly-matrix-dots {
+  display: flex;
+  gap: 4px;
+  width: 164px;
+  flex: none;
+  justify-content: space-between;
+}
+
+@media (max-width: 389px) {
+  .weekly-matrix-header {
+    justify-content: center;
+  }
+  .weekly-matrix-spacer {
+    display: none;
+  }
+  .weekly-matrix-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px 0;
+    border-top: 1px solid var(--border-divider);
+  }
+  .weekly-matrix-dots {
+    width: 100%;
+    padding: 0 4px;
+  }
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: var(--bg-page);
+  border-radius: 26px 26px 0 0;
+  border: 2px solid var(--border-card);
+  padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 35px rgba(15, 23, 42, 0.18);
 }
 
 html[data-theme='contrast'] .card-surface,
@@ -548,21 +690,10 @@ html[data-simple-mode='true'] .hide-in-simple {
   }
 }
 
-.modal-sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: 92vh;
-  overflow-y: auto;
-  background: var(--bg-page);
-  border-radius: 26px 26px 0 0;
-  border: 2px solid var(--border-card);
-  padding: 20px;
-  box-shadow: 0 -10px 35px rgba(15, 23, 42, 0.18);
-}
-
 @media (min-width: 600px) {
   .modal-sheet {
     border-radius: 26px;
+    padding: 22px;
   }
 }
 

@@ -155,7 +155,7 @@ export function TeacherHomePage({
 
       {/* Saklar Mode Harian vs Rekap Semester */}
       {onChangeMode && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <div className="responsive-grid-2">
           <button
             type="button"
             aria-pressed={mode === 'daily'}

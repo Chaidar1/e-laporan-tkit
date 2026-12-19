@@ -301,11 +301,7 @@ export function ParentHomePage({
       <div
         role="tablist"
         aria-label="Pilih sumber penilaian"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gap: 8,
-        }}
+        className="responsive-grid-2"
       >
         <button
           type="button"

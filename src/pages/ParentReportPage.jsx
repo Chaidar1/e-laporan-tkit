@@ -464,13 +464,10 @@ export function ParentReportPage({
         )}
 
         <div
-          className="card-surface no-print"
+          className="card-surface no-print responsive-grid-4"
           style={{
             padding: 5,
             borderRadius: 18,
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            gap: 5,
           }}
         >
           {[
@@ -514,10 +511,7 @@ export function ParentReportPage({
         </div>
 
       {(period === 'weekly' || period === 'monthly') && (
-        <div
-          className="no-print"
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}
-        >
+        <div className="no-print responsive-grid-2">
           <button
             type="button"
             aria-pressed={reportSource === 'teacher'}
@@ -583,14 +577,11 @@ export function ParentReportPage({
           </div>
 
           <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ flex: 1, minWidth: 0 }} />
+            <div className="weekly-matrix-header">
+              <div className="weekly-matrix-spacer" style={{ flex: 1, minWidth: 0 }} />
               <div
+                className="weekly-matrix-dots"
                 style={{
-                  display: 'flex',
-                  gap: 4,
-                  width: 164,
-                  flex: 'none',
                   fontSize: '0.75rem',
                   fontWeight: 800,
                   color: 'var(--text-muted)',
@@ -604,7 +595,7 @@ export function ParentReportPage({
                     onClick={() => setSelectedDay(wd.dateKey)}
                     title={`Lihat ${formatShortDateId(wd.dateKey)}`}
                     style={{
-                      width: 20,
+                      width: 22,
                       padding: 0,
                       border: 0,
                       background: selectedDay === wd.dateKey ? 'var(--bg-amber)' : 'transparent',
@@ -622,13 +613,13 @@ export function ParentReportPage({
             </div>
 
             {HABITS.map((h) => (
-              <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+              <div key={h.id} className="weekly-matrix-row">
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <div
                     style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 16,
+                      width: 34,
+                      height: 34,
+                      borderRadius: 12,
                       background: h.bg,
                       display: 'flex',
                       alignItems: 'center',
@@ -636,13 +627,13 @@ export function ParentReportPage({
                       flex: 'none',
                     }}
                   >
-                    <AppIcon name={h.icon} size={20} color={h.fg} />
+                    <AppIcon name={h.icon} size={22} color={h.fg} />
                   </div>
-                  <div style={{ fontSize: '0.8125rem', fontWeight: 800, lineHeight: 1.2 }}>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 800, lineHeight: 1.2 }}>
                     {settings.language === 'su' ? h.nameSu : h.name}
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 4, width: 164, flex: 'none' }}>
+                <div className="weekly-matrix-dots">
                   {weekDays.map((wd) => {
                     const lvl =
                       getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, reportSource)
@@ -750,7 +741,7 @@ export function ParentReportPage({
                     </div>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                  <div className="responsive-grid-2">
                     <div
                       style={{
                         background: 'var(--bg-subtle)',
@@ -1037,7 +1028,7 @@ export function ParentReportPage({
                     </div>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                  <div className="responsive-grid-2">
                     <div
                       style={{
                         background: 'var(--bg-subtle)',

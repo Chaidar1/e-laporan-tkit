@@ -274,7 +274,7 @@ export function SemesterRecapEditor({
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+              <div className="level-grid-4">
                 {[1, 2, 3, 4].map((lvl) => {
                   const obj = LEVELS[lvl];
                   const active = cur.level === lvl;

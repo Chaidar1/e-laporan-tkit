@@ -629,7 +629,7 @@ export function MessagesPage({
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <div className="responsive-grid-2">
           <button
             type="button"
             onClick={recorder.recording ? recorder.stopRecording : handleStartVoiceNote}

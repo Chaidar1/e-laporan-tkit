@@ -371,11 +371,8 @@ export function AdminDashboardPage({
       {activeTab === 'home' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div
+            className="hero-card"
             style={{
-              background: 'var(--primary)',
-              borderRadius: 20,
-              padding: 16,
-              color: 'var(--primary-text)',
               display: 'flex',
               flexDirection: 'column',
               gap: 10,
@@ -384,7 +381,7 @@ export function AdminDashboardPage({
             <div style={{ fontSize: '0.875rem', fontWeight: 700 }}>
               Ringkasan Sekolah · {formatShortDateId(dateKey)}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            <div className="responsive-grid-3">
               <div style={{ background: 'rgba(255,255,255,0.16)', borderRadius: 14, padding: 10 }}>
                 <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>{stats.totalStudents}</div>
                 <div style={{ fontSize: '0.75rem', fontWeight: 700 }}>Siswa</div>
@@ -404,7 +401,7 @@ export function AdminDashboardPage({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+          <div className="responsive-grid-2">
             <button
               type="button"
               onClick={() => onChangeTab('accounts')}

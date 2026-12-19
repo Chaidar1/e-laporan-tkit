@@ -132,7 +132,7 @@ export function LoginPage({ onLogin, onOpenUDL }) {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--primary-deep)' }}>{t.loginAs}</div>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div className="responsive-grid-2">
             <button
               type="button"
               aria-pressed={role === 'parent'}

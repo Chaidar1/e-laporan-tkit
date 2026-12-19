@@ -1006,9 +1006,11 @@ export function App() {
     }
   }
 
+  const isWideAdmin = session?.user?.role === 'admin' && !showUDL && !showGuide;
+
   return (
     <div className="app-viewport">
-      <div className="app-shell">
+      <div className={`app-shell${isWideAdmin ? ' wide-shell' : ''}`}>
         {content}
         {toast && (
           <div

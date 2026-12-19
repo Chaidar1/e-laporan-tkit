@@ -10,10 +10,11 @@ import {
   getSemesterInfo,
   getSemesterKeyFromDate,
   getSemesterOptions,
-  getWeekDates,
   resolveSigningTeacherName,
+  getWeekDates,
   toDateKey,
 } from '../data/habits';
+import { generateSemesterPdf } from '../utils/semesterPdf';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
 import { ReportPrintDocument } from '../components/SemesterPrintReport';
@@ -21,39 +22,84 @@ import { PrintBlockedAlertModal } from '../components/PrintBlockedAlertModal';
 import { useUDL } from '../context/UDLContext';
 
 export function ParentReportPage({
+  viewerRole = 'parent', // 'parent' | 'teacher' | 'principal'
   school,
-  student,
+  student: singleStudent,
+  students = [],
+  selectedStudentId = '',
+  onSelectStudent = null,
   teacherName,
+  teacherFullName = '',
   principalName = '',
   classTeachers = [],
+  driveConfigured = false,
   reports,
   semesterReports = {},
   dateKey,
   onSaveSemesterReport,
+  onArchiveSemesterToDrive = null,
 }) {
   const { settings, speak, t } = useUDL();
+  const isStaff = viewerRole === 'teacher' || viewerRole === 'principal';
+  const [classFilter, setClassFilter] = useState('all');
   const [period, setPeriod] = useState('weekly'); // 'daily' | 'weekly' | 'monthly' | 'semester'
   const [reportSource, setReportSource] = useState('teacher'); // 'teacher' | 'parent'
   const [selectedDay, setSelectedDay] = useState(dateKey);
   const [semesterKey, setSemesterKey] = useState(() => getSemesterKeyFromDate(dateKey));
   const [showSemesterEditor, setShowSemesterEditor] = useState(false);
   const [showPrintBlocked, setShowPrintBlocked] = useState(false);
+  const [uploadingDrive, setUploadingDrive] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [driveNotice, setDriveNotice] = useState('');
+  const [driveError, setDriveError] = useState('');
 
-  const studentReports = reports[student.id] || {};
-  const studentSemMap = semesterReports[student.id] || {};
+  const availableClasses = useMemo(() => {
+    const set = new Set();
+    for (const s of students) {
+      if (s.classGroup) set.add(s.classGroup);
+    }
+    return Array.from(set).sort();
+  }, [students]);
+
+  const filteredStudents = useMemo(() => {
+    if (!isStaff) return singleStudent ? [singleStudent] : [];
+    if (classFilter === 'all') return students;
+    return students.filter((s) => s.classGroup === classFilter);
+  }, [isStaff, students, singleStudent, classFilter]);
+
+  const student =
+    (isStaff
+      ? filteredStudents.find((s) => s.id === selectedStudentId) || filteredStudents[0] || students[0]
+      : singleStudent) || null;
+
+  const effectiveTeacherLabel = useMemo(() => {
+    if (!isStaff) return teacherName;
+    const onlyClass = classTeachers.filter(
+      (ct) => ct.role === 'teacher' && ct.classGroup === student?.classGroup
+    );
+    if (onlyClass.length === 1) return onlyClass[0].name;
+    if (onlyClass.length > 1) return student?.classGroup ? `Guru ${student.classGroup}` : 'Tim Guru Kelas';
+    return teacherName || 'Guru Kelas';
+  }, [isStaff, classTeachers, student?.classGroup, teacherName]);
+
+  const studentReports = (student?.id && reports[student.id]) || {};
+  const studentSemMap = (student?.id && semesterReports[student.id]) || {};
   const semesterEntry = studentSemMap[semesterKey] || {
     habits: {},
     teacherNote: '',
+    teacherNoteBy: '',
     parentNote: '',
+    driveArchive: null,
   };
   const semesterOptions = useMemo(
     () => getSemesterOptions(dateKey, Object.keys(studentSemMap)),
     [dateKey, studentSemMap]
   );
   const semesterInfo = useMemo(() => getSemesterInfo(semesterKey), [semesterKey]);
-  const parentDailySuggestions = useMemo(
-    () => computeSemesterDailySuggestions(studentReports, semesterKey, 'parent'),
-    [studentReports, semesterKey]
+  const activeEditorSource = isStaff ? 'teacher' : 'parent';
+  const editorDailySuggestions = useMemo(
+    () => computeSemesterDailySuggestions(studentReports, semesterKey, activeEditorSource),
+    [studentReports, semesterKey, activeEditorSource]
   );
   const todayKey = toDateKey(new Date());
   const weekDays = useMemo(() => getWeekDates(dateKey), [dateKey]);
@@ -69,12 +115,25 @@ export function ParentReportPage({
         weekDays,
         monthKey,
         classTeachers,
-        fallbackName: teacherName,
+        fallbackName: viewerRole === 'teacher' ? teacherFullName || teacherName : effectiveTeacherLabel,
       }),
-    [period, student, studentReports, semesterEntry, selectedDay, weekDays, monthKey, classTeachers, teacherName]
+    [
+      period,
+      student,
+      studentReports,
+      semesterEntry,
+      selectedDay,
+      weekDays,
+      monthKey,
+      classTeachers,
+      viewerRole,
+      teacherFullName,
+      teacherName,
+      effectiveTeacherLabel,
+    ]
   );
 
-  const weekRangeLabel = `${weekDays[0].dayNum}–${weekDays[6].dayNum} · ${student.name}`;
+  const weekRangeLabel = `${weekDays[0].dayNum}–${weekDays[6].dayNum} · ${student?.name || ''}`;
   const latestNoteEntry = useMemo(() => {
     const todayRep = studentReports[dateKey];
     if (typeof todayRep?.teacherNote === 'string' && todayRep.teacherNote.trim()) {
@@ -102,10 +161,10 @@ export function ParentReportPage({
     period === 'daily'
       ? activeNoteText && dailyEntry.teacherNoteBy
         ? dailyEntry.teacherNoteBy
-        : teacherName
+        : effectiveTeacherLabel
       : activeNoteText && latestNoteEntry.by
       ? latestNoteEntry.by
-      : teacherName;
+      : effectiveTeacherLabel;
   const activeNoteDisplay =
     activeNoteText ||
     (period === 'daily'
@@ -116,7 +175,7 @@ export function ParentReportPage({
   const semTeacherNoteAuthor =
     semTeacherNoteText && semesterEntry.teacherNoteBy
       ? semesterEntry.teacherNoteBy
-      : teacherName;
+      : effectiveTeacherLabel;
 
   const getDotStyle = (lvl, dk, fg) => {
     const color = settings.theme === 'light' ? fg : 'var(--primary)';
@@ -178,6 +237,16 @@ export function ParentReportPage({
     [period, studentReports, semesterEntry, selectedDay, weekDays, monthKey, semesterKey]
   );
 
+  if (!student) {
+    return (
+      <div className="scroll-content">
+        <div className="card-surface" style={{ padding: 16 }}>
+          Belum ada data anak yang tersedia untuk ditampilkan pada laporan.
+        </div>
+      </div>
+    );
+  }
+
   const handleTryPrint = () => {
     if (!completeness.canPrint) {
       setShowPrintBlocked(true);
@@ -185,6 +254,54 @@ export function ParentReportPage({
       return;
     }
     window.print();
+  };
+
+  const handleDownloadSemesterPdf = async () => {
+    if (!completeness.canPrint) {
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    setDownloadingPdf(true);
+    setDriveError('');
+    try {
+      const pdf = await generateSemesterPdf({
+        school,
+        student,
+        semesterKey,
+        semesterEntry,
+        principalName,
+        teacherSignName,
+        publishedDate: todayKey,
+      });
+      pdf.download();
+    } catch (err) {
+      setDriveError(err?.message || 'Gagal membuat file PDF.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleUploadDrive = async () => {
+    if (!completeness.canPrint) {
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    if (!onArchiveSemesterToDrive) return;
+    setUploadingDrive(true);
+    setDriveError('');
+    setDriveNotice('');
+    try {
+      const res = await onArchiveSemesterToDrive({ student, semesterKey });
+      if (res?.ok) {
+        setDriveNotice(`Tersimpan ke Google Drive: ${res.drive?.folderPath}/${res.drive?.fileName}`);
+      } else if (res?.error) {
+        setDriveError(res.error);
+      }
+    } finally {
+      setUploadingDrive(false);
+    }
   };
 
   return (
@@ -271,6 +388,80 @@ export function ParentReportPage({
             </button>
           </div>
         </div>
+
+        {/* Pemilih Anak (dan Filter Kelas untuk Kepala Sekolah) pada tampilan Guru / Kepsek */}
+        {isStaff && students.length > 0 && (
+          <div className="card-surface no-print" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {availableClasses.length > 1 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  aria-pressed={classFilter === 'all'}
+                  onClick={() => setClassFilter('all')}
+                  className="btn-pill-outline"
+                  style={{
+                    minHeight: 36,
+                    padding: '0 12px',
+                    fontSize: '0.8rem',
+                    background: classFilter === 'all' ? 'var(--primary)' : 'var(--bg-card)',
+                    color: classFilter === 'all' ? 'var(--primary-text)' : 'var(--text-main)',
+                  }}
+                >
+                  Semua ({students.length})
+                </button>
+                {availableClasses.map((cg) => (
+                  <button
+                    key={cg}
+                    type="button"
+                    aria-pressed={classFilter === cg}
+                    onClick={() => setClassFilter(cg)}
+                    className="btn-pill-outline"
+                    style={{
+                      minHeight: 36,
+                      padding: '0 12px',
+                      fontSize: '0.8rem',
+                      background: classFilter === cg ? 'var(--primary)' : 'var(--bg-card)',
+                      color: classFilter === cg ? 'var(--primary-text)' : 'var(--text-main)',
+                    }}
+                  >
+                    {cg}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label htmlFor="staff-report-student-select" style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                Pilih Anak untuk Dilihat Laporannya
+              </label>
+              <select
+                id="staff-report-student-select"
+                value={student.id}
+                onChange={(e) => {
+                  onSelectStudent?.(e.target.value);
+                  setDriveNotice('');
+                  setDriveError('');
+                }}
+                style={{
+                  height: 46,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  padding: '0 12px',
+                  fontSize: '0.9375rem',
+                  fontWeight: 700,
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                }}
+              >
+                {filteredStudents.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.classGroup} · Wali: {s.parentName})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
 
         <div
           className="card-surface no-print"
@@ -699,8 +890,12 @@ export function ParentReportPage({
 
             <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
               Rekap semester bisa diisi <strong>langsung 1 kali per semester</strong> tanpa harus mengisi harian terlebih dahulu.
-              {parentDailySuggestions.totalDaysWithData > 0 && (
-                <> Tersedia juga saran otomatis dari <strong>{parentDailySuggestions.totalDaysWithData} hari</strong> catatan rumah.</>
+              {editorDailySuggestions.totalDaysWithData > 0 && (
+                <>
+                  {' '}
+                  Tersedia juga saran otomatis dari <strong>{editorDailySuggestions.totalDaysWithData} hari</strong>{' '}
+                  {isStaff ? 'catatan sekolah' : 'catatan rumah'}.
+                </>
               )}
             </div>
 
@@ -712,22 +907,85 @@ export function ParentReportPage({
                   className="btn-primary"
                   style={{ flex: 1.4, minHeight: 48, fontSize: '0.9375rem' }}
                 >
-                  <AppIcon name="home" size={18} />
+                  <AppIcon name={isStaff ? 'gradCap' : 'home'} size={18} />
                   <span>
-                    {semParentFilled > 0 ? 'Ubah Rekap Rumah' : 'Isi Rekap Rumah'} ({semParentFilled}/7)
+                    {isStaff
+                      ? `${semTeacherFilled > 0 ? 'Ubah Rekap Sekolah' : 'Isi Rekap Sekolah'} (${semTeacherFilled}/7)`
+                      : `${semParentFilled > 0 ? 'Ubah Rekap Rumah' : 'Isi Rekap Rumah'} (${semParentFilled}/7)`}
                   </span>
+                </button>
+              )}
+              {isStaff && onArchiveSemesterToDrive && (
+                <button
+                  type="button"
+                  onClick={handleUploadDrive}
+                  disabled={uploadingDrive}
+                  className="btn-secondary"
+                  style={{ flex: 1.1, minHeight: 48, fontSize: '0.875rem' }}
+                >
+                  <AppIcon name="upload" size={18} />
+                  <span>{uploadingDrive ? 'Mengunggah...' : 'Simpan ke Drive'}</span>
                 </button>
               )}
               <button
                 type="button"
-                onClick={handleTryPrint}
+                onClick={isStaff ? handleDownloadSemesterPdf : handleTryPrint}
+                disabled={downloadingPdf}
                 className="btn-secondary"
                 style={{ flex: 1, minHeight: 48, fontSize: '0.875rem' }}
               >
                 <AppIcon name="download" size={18} />
-                <span>Cetak PDF</span>
+                <span>{downloadingPdf ? 'Membuat...' : isStaff ? 'Unduh PDF' : 'Cetak PDF'}</span>
               </button>
             </div>
+
+            {isStaff && !driveConfigured && (
+              <div style={{ fontSize: '0.75rem', color: '#92400E', background: '#FEF3C7', padding: '6px 10px', borderRadius: 10, fontWeight: 700 }}>
+                Google Drive belum dihubungkan di server (atur GDRIVE_WEBHOOK_URL &amp; GDRIVE_SECRET). Tombol Unduh PDF tetap dapat dipakai.
+              </div>
+            )}
+
+            {isStaff && semesterEntry.driveArchive?.fileUrl && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                  background: '#ECFDF5',
+                  border: '1.5px solid #10B981',
+                  borderRadius: 10,
+                  padding: '8px 10px',
+                  fontSize: '0.78rem',
+                  color: '#065F46',
+                  fontWeight: 700,
+                }}
+              >
+                <span>
+                  Tersimpan di Drive: <strong>{semesterEntry.driveArchive.fileName}</strong>
+                </span>
+                <a
+                  href={semesterEntry.driveArchive.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#047857', fontWeight: 800, textDecoration: 'underline' }}
+                >
+                  Buka di Drive
+                </a>
+              </div>
+            )}
+
+            {driveNotice && (
+              <div role="status" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#065F46' }}>
+                {driveNotice}
+              </div>
+            )}
+            {driveError && (
+              <div role="alert" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#991B1B', background: '#FEE2E2', padding: '8px 10px', borderRadius: 10 }}>
+                {driveError}
+              </div>
+            )}
 
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
               Status rekap: <strong>Sekolah {semTeacherFilled}/7</strong> · <strong>Rumah {semParentFilled}/7</strong>
@@ -866,7 +1124,10 @@ export function ParentReportPage({
           <div className="card-surface" style={{ borderRadius: 16, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div style={{ fontSize: '0.9375rem', fontWeight: 800 }}>Refleksi Semester · Rumah ({student.parentName})</div>
             <div style={{ fontSize: '0.875rem', lineHeight: 1.45 }}>
-              {semesterEntry.parentNote || 'Belum diisi. Ketuk tombol "Isi Rekap Rumah" di atas untuk menulis refleksi semester.'}
+              {semesterEntry.parentNote ||
+                (isStaff
+                  ? 'Belum ada catatan refleksi semester dari wali murid.'
+                  : 'Belum diisi. Ketuk tombol "Isi Rekap Rumah" di atas untuk menulis refleksi semester.')}
             </div>
           </div>
         </div>
@@ -891,13 +1152,13 @@ export function ParentReportPage({
       )}
       </div>
 
-      {/* Modal Editor Rekap Rumah Semester */}
+      {/* Modal Editor Rekap Semester (Rumah untuk Wali, Sekolah untuk Guru/Kepsek) */}
       {showSemesterEditor && (
         <div
           className="modal-backdrop no-print"
           role="dialog"
           aria-modal="true"
-          aria-label="Isi Rekap Rumah Semester"
+          aria-label={isStaff ? 'Isi Rekap Sekolah Semester' : 'Isi Rekap Rumah Semester'}
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowSemesterEditor(false);
           }}
@@ -906,7 +1167,7 @@ export function ParentReportPage({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
-                  Rekap Rumah · {semesterInfo.shortLabel}
+                  {isStaff ? 'Rekap Sekolah' : 'Rekap Rumah'} · {semesterInfo.shortLabel}
                 </h2>
                 <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
                   {student.name} ({student.classGroup})
@@ -926,7 +1187,7 @@ export function ParentReportPage({
             <SemesterRecapEditor
               student={student}
               semesterKey={semesterKey}
-              source="parent"
+              source={activeEditorSource}
               semesterEntry={semesterEntry}
               studentDailyReports={studentReports}
               onCancel={() => setShowSemesterEditor(false)}
@@ -945,12 +1206,20 @@ export function ParentReportPage({
           completeness={completeness}
           onClose={() => setShowPrintBlocked(false)}
           actionLabel={
-            period === 'semester' && completeness.missingParent.length > 0 && onSaveSemesterReport
-              ? 'Isi Rekap Rumah Sekarang'
+            period === 'semester' &&
+            onSaveSemesterReport &&
+            ((isStaff && completeness.missingTeacher.length > 0) ||
+              (!isStaff && completeness.missingParent.length > 0))
+              ? isStaff
+                ? 'Isi Rekap Sekolah Sekarang'
+                : 'Isi Rekap Rumah Sekarang'
               : ''
           }
           onAction={
-            period === 'semester' && completeness.missingParent.length > 0 && onSaveSemesterReport
+            period === 'semester' &&
+            onSaveSemesterReport &&
+            ((isStaff && completeness.missingTeacher.length > 0) ||
+              (!isStaff && completeness.missingParent.length > 0))
               ? () => {
                   setShowPrintBlocked(false);
                   setShowSemesterEditor(true);

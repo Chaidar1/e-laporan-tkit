@@ -96,6 +96,7 @@ export function App() {
   const [teacherMode, setTeacherMode] = useState('daily'); // 'daily' | 'semester'
   const [inputStudentId, setInputStudentId] = useState(null);
   const [semesterStudentId, setSemesterStudentId] = useState(null);
+  const [reportStudentId, setReportStudentId] = useState(null);
   const [messageStudentId, setMessageStudentId] = useState(null);
   const [showUDL, setShowUDL] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -158,6 +159,7 @@ export function App() {
     setBoot(EMPTY_DATA);
     setInputStudentId(null);
     setSemesterStudentId(null);
+    setReportStudentId(null);
     setMessageStudentId(null);
     setActiveTab('home');
     setAuthNotice('Sesi Anda telah berakhir. Silakan masuk kembali.');
@@ -347,6 +349,7 @@ export function App() {
     setActiveTab('home');
     setInputStudentId(null);
     setSemesterStudentId(null);
+    setReportStudentId(null);
     setMessageStudentId(null);
     setBoot(EMPTY_DATA);
     setSession(result);
@@ -367,6 +370,7 @@ export function App() {
     setBoot(EMPTY_DATA);
     setInputStudentId(null);
     setSemesterStudentId(null);
+    setReportStudentId(null);
     setMessageStudentId(null);
     setShowUDL(false);
     setShowGuide(false);
@@ -836,7 +840,27 @@ export function App() {
               onSaveSemesterReport={handleSaveSemesterReport}
             />
           );
-        } else if (activeTab === 'messages') {
+        } else if (activeTab === 'report') {
+        page = (
+          <ParentReportPage
+            viewerRole={role}
+            school={boot.school}
+            students={boot.students}
+            selectedStudentId={reportStudentId || student?.id}
+            onSelectStudent={setReportStudentId}
+            teacherName={boot.teacherName}
+            teacherFullName={boot.teacherFullName}
+            principalName={boot.principalName}
+            classTeachers={boot.classTeachers}
+            driveConfigured={boot.driveConfigured}
+            reports={boot.reports}
+            semesterReports={boot.semesterReports}
+            dateKey={dateKey}
+            onSaveSemesterReport={handleSaveSemesterReport}
+            onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
+          />
+        );
+      } else if (activeTab === 'messages') {
           page = (
             <MessagesPage
               user={user}
@@ -883,6 +907,26 @@ export function App() {
             </div>
           );
         }
+      } else if (activeTab === 'report') {
+        page = (
+          <ParentReportPage
+            viewerRole={role}
+            school={boot.school}
+            students={boot.students}
+            selectedStudentId={reportStudentId || student?.id}
+            onSelectStudent={setReportStudentId}
+            teacherName={boot.teacherName}
+            teacherFullName={boot.teacherFullName}
+            principalName={boot.principalName}
+            classTeachers={boot.classTeachers}
+            driveConfigured={boot.driveConfigured}
+            reports={boot.reports}
+            semesterReports={boot.semesterReports}
+            dateKey={dateKey}
+            onSaveSemesterReport={handleSaveSemesterReport}
+            onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
+          />
+        );
       } else if (activeTab === 'messages') {
         page = (
           <MessagesPage

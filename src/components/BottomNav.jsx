@@ -16,6 +16,7 @@ export function BottomNav({ role, activeTab, onChangeTab, unreadCount = 0 }) {
       : role === 'teacher' || role === 'principal'
       ? [
           { id: 'home', label: t.nav.home, icon: 'home' },
+          { id: 'report', label: t.nav.report, icon: 'report' },
           { id: 'messages', label: t.nav.messages, icon: 'message', badge: unreadCount },
           { id: 'settings', label: t.nav.settings, icon: 'settings' },
         ]

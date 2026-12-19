@@ -27,8 +27,22 @@ export function TeacherHomePage({
 }) {
   const { settings, speak, t } = useUDL();
   const [filter, setFilter] = useState('all'); // 'all' | 'incomplete' | 'attention'
+  const [classFilter, setClassFilter] = useState('all'); // 'all' | 'TK A' | 'TK B' | ...
   const [batchProgress, setBatchProgress] = useState(null); // { done, total, currentName }
   const [batchResult, setBatchResult] = useState(null); // { okCount, skippedCount, failMsg }
+
+  const availableClasses = useMemo(() => {
+    const set = new Set();
+    for (const s of students) {
+      if (s.classGroup) set.add(s.classGroup);
+    }
+    return Array.from(set).sort();
+  }, [students]);
+
+  const scopedStudents = useMemo(() => {
+    if (classFilter === 'all') return students;
+    return students.filter((s) => s.classGroup === classFilter);
+  }, [students, classFilter]);
 
   const semesterOptions = useMemo(() => {
     const existingKeys = [];
@@ -40,7 +54,7 @@ export function TeacherHomePage({
   const semesterInfo = useMemo(() => getSemesterInfo(semesterKey), [semesterKey]);
 
   const studentSummaries = useMemo(() => {
-    return students.map((s) => {
+    return scopedStudents.map((s) => {
       const habitsMap =
         mode === 'semester'
           ? semesterReports[s.id]?.[semesterKey]?.habits || {}
@@ -63,7 +77,7 @@ export function TeacherHomePage({
         driveArchive,
       };
     });
-  }, [students, reports, semesterReports, mode, dateKey, semesterKey]);
+  }, [scopedStudents, reports, semesterReports, mode, dateKey, semesterKey]);
 
   const readyForDriveList = useMemo(
     () => studentSummaries.filter((x) => x.bothComplete),
@@ -109,7 +123,7 @@ export function TeacherHomePage({
     });
   };
 
-  const totalCount = students.length;
+  const totalCount = scopedStudents.length;
   const completeCount = studentSummaries.filter((x) => x.statusType === 'complete').length;
   const incompleteCount = totalCount - completeCount;
   const attentionCount = studentSummaries.filter((x) => x.student.attention).length;
@@ -366,6 +380,49 @@ export function TeacherHomePage({
         </div>
       )}
 
+      {/* Filter Kelas khusus Kepala Sekolah (saat terdapat > 1 kelas) */}
+      {availableClasses.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            aria-pressed={classFilter === 'all'}
+            onClick={() => setClassFilter('all')}
+            className="btn-pill-outline"
+            style={{
+              minHeight: 38,
+              padding: '0 14px',
+              fontSize: '0.8125rem',
+              background: classFilter === 'all' ? 'var(--primary)' : 'var(--bg-card)',
+              color: classFilter === 'all' ? 'var(--primary-text)' : 'var(--text-main)',
+            }}
+          >
+            Semua Kelas ({students.length})
+          </button>
+          {availableClasses.map((cg) => {
+            const countInClass = students.filter((s) => s.classGroup === cg).length;
+            const active = classFilter === cg;
+            return (
+              <button
+                key={cg}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setClassFilter(cg)}
+                className="btn-pill-outline"
+                style={{
+                  minHeight: 38,
+                  padding: '0 14px',
+                  fontSize: '0.8125rem',
+                  background: active ? 'var(--primary)' : 'var(--bg-card)',
+                  color: active ? 'var(--primary-text)' : 'var(--text-main)',
+                }}
+              >
+                {cg} ({countInClass})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 6 }}>
         {[
           { id: 'all', label: `${t.filterAll} ${totalCount}` },
@@ -454,7 +511,23 @@ export function TeacherHomePage({
                 )}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>{s.name}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>{s.name}</span>
+                  {(user.role === 'principal' || availableClasses.length > 1) && s.classGroup && (
+                    <span
+                      style={{
+                        padding: '1px 8px',
+                        borderRadius: 999,
+                        background: 'var(--bg-sky)',
+                        color: 'var(--text-sky)',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      {s.classGroup}
+                    </span>
+                  )}
+                </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
                   <span
                     style={{

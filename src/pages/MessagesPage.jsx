@@ -164,7 +164,7 @@ export function MessagesPage({
   const canSend = Boolean(text.trim() || recorder.voiceDraft?.dataUrl) && !sending && !recorder.recording;
 
   return (
-    <div className="scroll-content" style={{ gap: 12 }}>
+    <div className="scroll-content messages-layout" style={{ gap: 12 }}>
       <div
         className="hero-pastel-card"
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '14px 16px' }}
@@ -585,7 +585,7 @@ export function MessagesPage({
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }} className="hide-in-simple">
+      <div className="quick-replies-row hide-in-simple">
         {quickReplies.map((qr, i) => (
           <button
             key={i}

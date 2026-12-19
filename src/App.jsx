@@ -1022,6 +1022,8 @@ export function App() {
         {content}
         <MascotGuide
           hasBottomNav={hasVisibleBottomNav}
+          onMessages={hasVisibleBottomNav && activeTab === 'messages'}
+          onSettings={hasVisibleBottomNav && (activeTab === 'settings' || activeTab === 'profile')}
           userName={session?.user?.name || ''}
           role={session?.user?.role || ''}
         />

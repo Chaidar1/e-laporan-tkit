@@ -244,7 +244,7 @@ html[data-simple-mode='true'] .app-shell {
 
 .scroll-content {
   flex: 1;
-  padding: 16px 14px 148px;
+  padding: 16px 14px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -253,20 +253,32 @@ html[data-simple-mode='true'] .app-shell {
 
 @media (min-width: 420px) {
   .scroll-content {
-    padding: 18px 18px 154px;
+    padding: 18px 18px 22px;
   }
 }
 
 @media (min-width: 640px) {
   .scroll-content {
-    padding: 22px 24px 168px;
+    padding: 22px 24px 24px;
   }
 }
 
-@media (min-width: 1024px) {
-  .scroll-content {
-    padding: 22px 24px 36px;
-  }
+/* Halaman Pesan: input pesan rapat langsung di atas bottom navbar tanpa ruang kosong */
+.scroll-content.messages-layout {
+  padding-bottom: 12px !important;
+}
+
+.quick-replies-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.quick-replies-row::-webkit-scrollbar {
+  display: none;
 }
 
 .bottom-nav {
@@ -726,6 +738,16 @@ html[data-simple-mode='true'] .hide-in-simple {
   bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
 
+/* Di halaman Pesan pada HP/tablet, maskot berdiri tepat di atas area input pesan agar tidak menutupi tombol Kirim/Suara */
+.mascot-dock.on-messages {
+  bottom: calc(222px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Di halaman Pengaturan/Profil pada HP/tablet, maskot berdiri tepat di atas tombol Keluar dari Akun */
+.mascot-dock.on-settings {
+  bottom: calc(154px + env(safe-area-inset-bottom, 0px));
+}
+
 @media (min-width: 640px) {
   .mascot-dock {
     right: 16px;
@@ -734,12 +756,20 @@ html[data-simple-mode='true'] .hide-in-simple {
   .mascot-dock.has-bottom-nav {
     bottom: 84px;
   }
+  .mascot-dock.on-messages {
+    bottom: 228px;
+  }
+  .mascot-dock.on-settings {
+    bottom: 160px;
+  }
 }
 
 @media (min-width: 1024px) {
   /* Di layar laptop/desktop, maskot berdiri manis di sudut kanan luar kartu tanpa menutupi konten sedikit pun */
   .mascot-dock,
-  .mascot-dock.has-bottom-nav {
+  .mascot-dock.has-bottom-nav,
+  .mascot-dock.on-messages,
+  .mascot-dock.on-settings {
     right: 22px;
     bottom: 20px;
   }

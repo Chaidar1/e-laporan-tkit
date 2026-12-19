@@ -8,7 +8,13 @@ import { useUDL } from '../context/UDLContext';
 const TALK_SEQUENCE = [1, 2, 1, 0, 2, 1];
 const FRAMES = [mascotIdleImg, mascotSpeakingImg, mascotSpeaking2Img];
 
-export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) {
+export function MascotGuide({
+  hasBottomNav = false,
+  onMessages = false,
+  onSettings = false,
+  userName = '',
+  role = '',
+}) {
   const { settings, speak, stopSpeaking, isSpeaking, isLoadingAudio, spokenText, lastSpokenText } = useUDL();
   const [minimized, setMinimized] = useState(false);
   const [talkStep, setTalkStep] = useState(0);
@@ -55,7 +61,7 @@ export function MascotGuide({ hasBottomNav = false, userName = '', role = '' }) 
 
   return (
     <div
-      className={`mascot-dock no-print${hasBottomNav ? ' has-bottom-nav' : ''}`}
+      className={`mascot-dock no-print${hasBottomNav ? ' has-bottom-nav' : ''}${onMessages ? ' on-messages' : ''}${onSettings ? ' on-settings' : ''}`}
       aria-live="polite"
     >
       {/* Balon ucapan saat maskot sedang menyiapkan atau membacakan audio */}

@@ -1482,6 +1482,7 @@ async function handleUploadSemesterPdfToDrive(req, res) {
       ? body.publishedDate.trim()
       : new Date().toISOString().slice(0, 10);
   const pdfBase64Raw = typeof body.pdfBase64 === 'string' ? body.pdfBase64.trim() : '';
+  const teacherOnlyConfirmed = Boolean(body.teacherOnlyConfirmed);
 
   if (typeof studentId !== 'string' || !studentId) throw new HttpError(400, 'Data anak wajib diisi.');
   if (!isValidSemesterKey(semesterKey)) {
@@ -1511,7 +1512,10 @@ async function handleUploadSemesterPdfToDrive(req, res) {
     uploaderName = teacher?.name || (session.role === 'principal' ? 'Kepala Sekolah' : 'Guru');
   }
 
-  // Validasi kelengkapan di sisi server: 7 kebiasaan Rumah (parent) & 7 kebiasaan Sekolah (teacher) harus lengkap
+  // Validasi kelengkapan di sisi server:
+  // Penilaian Sekolah (Guru) selalu wajib lengkap 7/7.
+  // Catatan Rumah (Wali) wajib lengkap 7/7 KECUALI Guru/Kepsek/Admin telah memilih "Sudah Konfirmasi"
+  // untuk wali murid yang terkendala gawai/aplikasi (format PDF khusus Guru saja).
   const countRes = await query(
     `SELECT source, COUNT(DISTINCT habit_id)::int AS cnt
      FROM semester_habits
@@ -1524,10 +1528,16 @@ async function handleUploadSemesterPdfToDrive(req, res) {
     if (r.source === 'parent') bySource.parent = Number(r.cnt);
     if (r.source === 'teacher') bySource.teacher = Number(r.cnt);
   }
-  if (bySource.parent < 7 || bySource.teacher < 7) {
+  if (bySource.teacher < 7) {
     throw new HttpError(
       400,
-      `Laporan semester belum lengkap untuk diarsipkan ke Google Drive (Rumah: ${bySource.parent}/7, Sekolah: ${bySource.teacher}/7). Harap lengkapi keduanya terlebih dahulu.`
+      `Penilaian Sekolah (Guru) belum lengkap (${bySource.teacher}/7). Harap lengkapi 7 kebiasaan di sekolah terlebih dahulu sebelum mengarsipkan ke Google Drive.`
+    );
+  }
+  if (bySource.parent < 7 && !teacherOnlyConfirmed) {
+    throw new HttpError(
+      400,
+      `Catatan Rumah (Wali Murid) belum lengkap (${bySource.parent}/7). Lakukan konfirmasi terlebih dahulu sebelum mengarsipkan format khusus penilaian guru.`
     );
   }
 

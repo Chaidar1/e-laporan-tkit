@@ -25,13 +25,16 @@ export function TeacherHomePage({
   onSelectStudentForSemester,
   onArchiveSemesterToDrive,
   onToggleAttention,
+  onOpenInAppMessage = null,
 }) {
   const { settings, speak, t } = useUDL();
   const [filter, setFilter] = useState('all'); // 'all' | 'incomplete' | 'attention'
   const [classFilter, setClassFilter] = useState('all'); // 'all' | 'TK A' | 'TK B' | ...
   const [togglingAttentionId, setTogglingAttentionId] = useState(null);
   const [batchProgress, setBatchProgress] = useState(null); // { done, total, currentName }
-  const [batchResult, setBatchResult] = useState(null); // { okCount, skippedCount, failMsg }
+  const [batchResult, setBatchResult] = useState(null); // { okCount, teacherOnlyCount, skippedCount, failMsg }
+  const [showBatchConfirm, setShowBatchConfirm] = useState(false);
+  const [showBatchReconfirmList, setShowBatchReconfirmList] = useState(false);
 
   const availableClasses = useMemo(() => {
     const set = new Set();
@@ -86,32 +89,61 @@ export function TeacherHomePage({
     [studentSummaries]
   );
 
-  const handleBatchArchiveDrive = async () => {
+  const teacherOnlyDriveList = useMemo(
+    () => studentSummaries.filter((x) => x.teacherFilled === 7 && x.parentFilled < 7),
+    [studentSummaries]
+  );
+
+  const buildBatchWhatsAppUrl = (student) => {
+    const digits = String(student?.phone || '').replace(/\D/g, '');
+    if (digits.length < 8) return '';
+    let norm = digits;
+    if (norm.startsWith('0')) norm = `62${norm.slice(1)}`;
+    else if (norm.startsWith('8')) norm = `62${norm}`;
+    const msg = `Assalamu'alaikum ${student?.parentName || 'Bapak/Ibu'}, mohon berkenan mengisi rekap 7 Kebiasaan Anak Indonesia Hebat di rumah untuk ${student?.name || 'ananda'} pada ${semesterInfo.label} TA ${semesterInfo.academicYear}. Bila terkendala gawai/aplikasi, silakan kabari kami ya. Terima kasih.`;
+    return `https://wa.me/${norm}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const runBatchArchive = async ({ includeTeacherOnly = false } = {}) => {
     if (!onArchiveSemesterToDrive || batchProgress) return;
+    setShowBatchConfirm(false);
+    setShowBatchReconfirmList(false);
     setBatchResult(null);
-    if (readyForDriveList.length === 0) {
+
+    const queue = [
+      ...readyForDriveList.map((item) => ({ item, teacherOnly: false })),
+      ...(includeTeacherOnly
+        ? teacherOnlyDriveList.map((item) => ({ item, teacherOnly: true }))
+        : []),
+    ];
+
+    if (queue.length === 0) {
       setBatchResult({
         okCount: 0,
+        teacherOnlyCount: 0,
         skippedCount: studentSummaries.length,
         failMsg:
-          'Belum ada anak yang lengkap pengisian 7 kebiasaan Rumah (Wali) dan Sekolah (Guru) untuk semester ini. Lengkapi keduanya terlebih dahulu sebelum mengarsipkan ke Google Drive.',
+          'Belum ada anak yang selesai diisi Penilaian Sekolah (7/7) untuk semester ini. Lengkapi penilaian guru terlebih dahulu.',
       });
       return;
     }
 
     let okCount = 0;
+    let teacherOnlyCount = 0;
     let failMsg = '';
-    const total = readyForDriveList.length;
+    const total = queue.length;
     for (let i = 0; i < total; i += 1) {
-      const item = readyForDriveList[i];
+      const { item, teacherOnly } = queue[i];
       setBatchProgress({ done: i, total, currentName: item.student.name });
       const res = await onArchiveSemesterToDrive({
         student: item.student,
         semesterKey,
         silent: true,
+        teacherOnly,
       });
       if (res?.ok) {
         okCount += 1;
+        if (teacherOnly) teacherOnlyCount += 1;
       } else {
         failMsg = res?.error || 'Gagal mengunggah ke Google Drive.';
         break;
@@ -120,9 +152,33 @@ export function TeacherHomePage({
     setBatchProgress(null);
     setBatchResult({
       okCount,
+      teacherOnlyCount,
       skippedCount: studentSummaries.length - total,
       failMsg,
     });
+  };
+
+  const handleBatchArchiveDrive = async () => {
+    if (!onArchiveSemesterToDrive || batchProgress) return;
+    setBatchResult(null);
+    if (readyForDriveList.length === 0 && teacherOnlyDriveList.length === 0) {
+      setBatchResult({
+        okCount: 0,
+        teacherOnlyCount: 0,
+        skippedCount: studentSummaries.length,
+        failMsg:
+          'Belum ada anak yang selesai diisi Penilaian Sekolah (7/7) untuk semester ini. Lengkapi penilaian guru terlebih dahulu sebelum mengarsipkan ke Google Drive.',
+      });
+      return;
+    }
+
+    if (teacherOnlyDriveList.length > 0) {
+      setShowBatchReconfirmList(false);
+      setShowBatchConfirm(true);
+      return;
+    }
+
+    await runBatchArchive({ includeTeacherOnly: false });
   };
 
   const totalCount = scopedStudents.length;
@@ -325,7 +381,12 @@ export function TeacherHomePage({
                 Arsip Google Drive ({semesterInfo.shortLabel})
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Siap diarsipkan (Rumah 7/7 &amp; Sekolah 7/7): <strong>{readyForDriveList.length} dari {totalCount} anak</strong>
+                Lengkap Rumah &amp; Sekolah: <strong>{readyForDriveList.length}/{totalCount}</strong>
+                {teacherOnlyDriveList.length > 0 && (
+                  <>
+                    {' '}· Sekolah 7/7 (wali belum isi): <strong>{teacherOnlyDriveList.length} anak</strong>
+                  </>
+                )}
               </div>
             </div>
             <button
@@ -370,9 +431,13 @@ export function TeacherHomePage({
             >
               {batchResult.okCount > 0 && (
                 <div>
-                  Berhasil mengarsipkan {batchResult.okCount} anak ke Google Drive.
+                  Berhasil mengarsipkan {batchResult.okCount} anak ke Google Drive
+                  {batchResult.teacherOnlyCount > 0
+                    ? ` (${batchResult.teacherOnlyCount} anak menggunakan format khusus Guru saja)`
+                    : ''}
+                  .
                   {batchResult.skippedCount > 0
-                    ? ` (${batchResult.skippedCount} anak dilewati karena data Rumah/Sekolah belum lengkap 7/7.)`
+                    ? ` (${batchResult.skippedCount} anak dilewati karena penilaian belum lengkap.)`
                     : ''}
                 </div>
               )}
@@ -702,6 +767,221 @@ export function TeacherHomePage({
           );
         })}
       </div>
+
+      {/* Modal Konfirmasi Arsip Massal Drive saat ada wali murid yang belum mengisi */}
+      {showBatchConfirm && (
+        <div
+          className="modal-backdrop no-print"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="batch-drive-confirm-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowBatchConfirm(false);
+          }}
+        >
+          <div className="modal-sheet" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: 21,
+                    background: '#FEF3C7',
+                    border: '2px solid #D97706',
+                    color: '#92400E',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '1.2rem',
+                    fontWeight: 900,
+                    flex: 'none',
+                  }}
+                >
+                  !
+                </div>
+                <div>
+                  <h2
+                    id="batch-drive-confirm-title"
+                    style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#92400E' }}
+                  >
+                    Ada {teacherOnlyDriveList.length} Orang Tua Belum Mengisi
+                  </h2>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                    Arsip Massal Google Drive · {semesterInfo.shortLabel}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBatchConfirm(false)}
+                aria-label="Tutup dialog"
+                title="Tutup"
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  border: '2px solid var(--border-input)',
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                  fontSize: '1.125rem',
+                  fontWeight: 900,
+                  lineHeight: 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flex: 'none',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: '#FFFBEB',
+                border: '1.5px solid #F59E0B',
+                color: '#78350F',
+                fontSize: '0.84rem',
+                lineHeight: 1.45,
+                fontWeight: 600,
+              }}
+            >
+              Penilaian Sekolah (Guru) sudah 7/7 untuk <strong>{readyForDriveList.length + teacherOnlyDriveList.length} anak</strong>, namun wali murid dari{' '}
+              <strong>{teacherOnlyDriveList.length} anak</strong> berikut belum melengkapi Catatan Rumah:{' '}
+              <strong>{teacherOnlyDriveList.map((x) => x.student.name).join(', ')}</strong>.
+              <br />
+              Jika orang tua terkendala gawai/aplikasi dan sudah dikonfirmasi, pilih{' '}
+              <strong>Sudah Konfirmasi</strong> agar PDF anak tersebut tetap diarsipkan dalam format{' '}
+              <strong>khusus tabel penilaian Guru saja</strong> (tanpa tabel &amp; tanda tangan orang tua).
+            </div>
+
+            {showBatchReconfirmList && (
+              <div
+                style={{
+                  padding: 10,
+                  borderRadius: 12,
+                  background: 'var(--bg-mint)',
+                  border: '2px solid var(--primary)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  maxHeight: 220,
+                  overflowY: 'auto',
+                }}
+              >
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                  Konfirmasi ulang ke wali murid:
+                </div>
+                {teacherOnlyDriveList.map(({ student: st, parentFilled }) => {
+                  const waHref = buildBatchWhatsAppUrl(st);
+                  const draftMsg = `Assalamu'alaikum ${st.parentName || 'Bapak/Ibu'}, mohon berkenan mengisi rekap 7 Kebiasaan Anak Indonesia Hebat di rumah untuk ${st.name} pada ${semesterInfo.label} TA ${semesterInfo.academicYear}. Bila terkendala gawai/aplikasi, silakan kabari kami ya. Terima kasih.`;
+                  return (
+                    <div
+                      key={st.id}
+                      style={{
+                        background: 'var(--bg-card)',
+                        borderRadius: 10,
+                        padding: '8px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ fontSize: '0.84rem', fontWeight: 800 }}>
+                        {st.name} · <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>Wali: {st.parentName} (Rumah {parentFilled}/7)</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {waHref && (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              flex: 1,
+                              minHeight: 38,
+                              padding: '0 10px',
+                              borderRadius: 10,
+                              background: '#16A34A',
+                              color: '#FFFFFF',
+                              fontSize: '0.78rem',
+                              fontWeight: 800,
+                              textDecoration: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            WhatsApp
+                          </a>
+                        )}
+                        {onOpenInAppMessage && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowBatchConfirm(false);
+                              onOpenInAppMessage({ studentId: st.id, draftText: draftMsg });
+                            }}
+                            className="btn-secondary"
+                            style={{ flex: 1, minHeight: 38, fontSize: '0.78rem', padding: '0 10px' }}
+                          >
+                            Pesan Aplikasi
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  aria-expanded={showBatchReconfirmList}
+                  onClick={() => setShowBatchReconfirmList((v) => !v)}
+                  className="btn-secondary"
+                  style={{ flex: 1, minWidth: 165, minHeight: 48, fontSize: '0.86rem' }}
+                >
+                  <AppIcon name="message" size={17} />
+                  <span>{showBatchReconfirmList ? 'Tutup Daftar Wali' : 'Batal, Konfirmasi Ulang'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runBatchArchive({ includeTeacherOnly: true })}
+                  className="btn-primary"
+                  style={{ flex: 1, minWidth: 165, minHeight: 48, fontSize: '0.9rem' }}
+                >
+                  Sudah Konfirmasi
+                </button>
+              </div>
+              {readyForDriveList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => runBatchArchive({ includeTeacherOnly: false })}
+                  style={{
+                    minHeight: 38,
+                    border: 0,
+                    background: 'transparent',
+                    color: 'var(--primary-link)',
+                    fontSize: '0.82rem',
+                    fontWeight: 800,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Atau arsipkan yang lengkap keduanya saja ({readyForDriveList.length} anak)
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

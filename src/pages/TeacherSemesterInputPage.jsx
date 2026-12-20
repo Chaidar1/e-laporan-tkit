@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   evaluateReportCompleteness,
   formatDrivePdfFilename,
@@ -32,10 +32,13 @@ export function TeacherSemesterInputPage({
   onSaveSemesterReport,
   onArchiveSemesterToDrive,
   onToggleAttention,
+  onOpenInAppMessage = null,
 }) {
   const { settings, speak } = useUDL();
   const [togglingAttention, setTogglingAttention] = useState(false);
   const [showPrintBlocked, setShowPrintBlocked] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null); // 'print' | 'download_pdf' | 'drive'
+  const [teacherOnlyPrintMode, setTeacherOnlyPrintMode] = useState(false);
   const [uploadingDrive, setUploadingDrive] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [driveStatusMsg, setDriveStatusMsg] = useState('');
@@ -70,21 +73,29 @@ export function TeacherSemesterInputPage({
   const todayStr = toDateKey(new Date());
   const previewFileName = formatDrivePdfFilename(student.name, todayStr);
 
-  const handleTryPrint = () => {
-    if (!completeness.canPrint) {
-      setShowPrintBlocked(true);
-      if (settings.autoRead) speak(completeness.message);
+  useEffect(() => {
+    setTeacherOnlyPrintMode(false);
+  }, [student?.id, semesterKey]);
+
+  useEffect(() => {
+    const onAfterPrint = () => setTeacherOnlyPrintMode(false);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => window.removeEventListener('afterprint', onAfterPrint);
+  }, []);
+
+  const executePrint = ({ teacherOnly = false } = {}) => {
+    if (teacherOnly) {
+      setTeacherOnlyPrintMode(true);
+      setTimeout(() => {
+        window.print();
+      }, 90);
       return;
     }
+    setTeacherOnlyPrintMode(false);
     window.print();
   };
 
-  const handleDownloadPdf = async () => {
-    if (!completeness.canPrint) {
-      setShowPrintBlocked(true);
-      if (settings.autoRead) speak(completeness.message);
-      return;
-    }
+  const executeDownloadPdf = async ({ teacherOnly = false } = {}) => {
     setDownloadingPdf(true);
     setDriveErrorMsg('');
     try {
@@ -96,6 +107,7 @@ export function TeacherSemesterInputPage({
         principalName,
         teacherSignName,
         publishedDate: todayStr,
+        teacherOnly,
       });
       pdf.download();
     } catch (err) {
@@ -105,20 +117,17 @@ export function TeacherSemesterInputPage({
     }
   };
 
-  const handleUploadDrive = async () => {
-    if (!completeness.canPrint) {
-      setShowPrintBlocked(true);
-      if (settings.autoRead) speak(completeness.message);
-      return;
-    }
+  const executeUploadDrive = async ({ teacherOnly = false } = {}) => {
     if (!onArchiveSemesterToDrive) return;
     setUploadingDrive(true);
     setDriveErrorMsg('');
     setDriveStatusMsg('');
     try {
-      const res = await onArchiveSemesterToDrive({ student, semesterKey });
+      const res = await onArchiveSemesterToDrive({ student, semesterKey, teacherOnly });
       if (res?.ok) {
-        setDriveStatusMsg(`Tersimpan ke Google Drive: ${res.drive?.folderPath}/${res.drive?.fileName}`);
+        setDriveStatusMsg(
+          `Tersimpan ke Google Drive${teacherOnly ? ' (Format Guru Saja)' : ''}: ${res.drive?.folderPath}/${res.drive?.fileName}`
+        );
       } else if (res?.error) {
         setDriveErrorMsg(res.error);
       }
@@ -126,6 +135,56 @@ export function TeacherSemesterInputPage({
       setUploadingDrive(false);
     }
   };
+
+  const handleTryPrint = () => {
+    if (!completeness.canPrint) {
+      setPendingAction('print');
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    executePrint({ teacherOnly: false });
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!completeness.canPrint) {
+      setPendingAction('download_pdf');
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    await executeDownloadPdf({ teacherOnly: false });
+  };
+
+  const handleUploadDrive = async () => {
+    if (!completeness.canPrint) {
+      setPendingAction('drive');
+      setShowPrintBlocked(true);
+      if (settings.autoRead) speak(completeness.message);
+      return;
+    }
+    await executeUploadDrive({ teacherOnly: false });
+  };
+
+  const handleConfirmTeacherOnlyAction = async () => {
+    const action = pendingAction || 'print';
+    setShowPrintBlocked(false);
+    setPendingAction(null);
+    if (action === 'drive') {
+      await executeUploadDrive({ teacherOnly: true });
+    } else if (action === 'download_pdf') {
+      await executeDownloadPdf({ teacherOnly: true });
+    } else {
+      executePrint({ teacherOnly: true });
+    }
+  };
+
+  const pendingActionLabel =
+    pendingAction === 'drive'
+      ? 'arsip ke Google Drive'
+      : pendingAction === 'download_pdf'
+      ? 'unduh PDF'
+      : 'cetak / unduh PDF';
 
   const teacherSignName = useMemo(
     () =>
@@ -150,6 +209,7 @@ export function TeacherSemesterInputPage({
         principalName={principalName}
         teacherSignName={teacherSignName}
         completeness={completeness}
+        teacherOnly={teacherOnlyPrintMode}
       />
 
       <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -425,7 +485,15 @@ export function TeacherSemesterInputPage({
       {showPrintBlocked && (
         <PrintBlockedAlertModal
           completeness={completeness}
-          onClose={() => setShowPrintBlocked(false)}
+          student={student}
+          canTeacherOnlyBypass
+          pendingActionLabel={pendingActionLabel}
+          onClose={() => {
+            setShowPrintBlocked(false);
+            setPendingAction(null);
+          }}
+          onConfirmTeacherOnly={handleConfirmTeacherOnlyAction}
+          onOpenInAppMessage={onOpenInAppMessage}
         />
       )}
     </div>

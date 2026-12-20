@@ -96,9 +96,51 @@ function PrintHeader({ schoolName, schoolNpsn, docTitle, student, periodDesc }) 
   );
 }
 
-function PrintSignatures({ schoolName, student, teacherSignName, principalName, includePrincipal = true }) {
+function PrintSignatures({
+  schoolName,
+  student,
+  teacherSignName,
+  principalName,
+  includePrincipal = true,
+  hideParentSignature = false,
+}) {
   const cleanPrincipal = String(principalName || '').trim();
   const cleanTeacher = String(teacherSignName || '').trim();
+
+  if (hideParentSignature) {
+    return (
+      <div className="semester-signature-block" style={{ marginTop: 18 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: includePrincipal ? '1fr 1fr' : '1fr',
+            gap: 24,
+            textAlign: 'center',
+          }}
+        >
+          {includePrincipal && (
+            <div>
+              <div>Mengetahui,</div>
+              <div style={{ fontWeight: 700 }}>Kepala Sekolah</div>
+              <div style={{ fontWeight: 700 }}>{schoolName}</div>
+              <div style={{ height: 58 }} />
+              <div style={{ fontWeight: 800, textDecoration: cleanPrincipal ? 'underline' : 'none' }}>
+                {cleanPrincipal || '( .................................... )'}
+              </div>
+            </div>
+          )}
+          <div>
+            <div>Sindangkerta, {formatPrintDateId()}</div>
+            <div>Guru Kelas {student?.classGroup || ''}</div>
+            <div style={{ height: includePrincipal ? 74 : 64 }} />
+            <div style={{ fontWeight: 800, textDecoration: cleanTeacher ? 'underline' : 'none' }}>
+              {cleanTeacher || '( .................................... )'}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="semester-signature-block" style={{ marginTop: 18 }}>
@@ -144,6 +186,14 @@ function PrintSignatures({ schoolName, student, teacherSignName, principalName, 
   );
 }
 
+function TeacherOnlyFootnote() {
+  return (
+    <div style={{ fontSize: 10.5, fontStyle: 'italic', color: '#4B5563', marginBottom: 12 }}>
+      Catatan: Laporan ini memuat hasil pemantauan kebiasaan ananda di sekolah oleh Guru. Konfirmasi bersama orang tua/wali murid dilakukan secara langsung.
+    </div>
+  );
+}
+
 export function ReportPrintDocument({
   period, // 'daily' | 'weekly' | 'monthly' | 'semester'
   school,
@@ -159,12 +209,17 @@ export function ReportPrintDocument({
   principalName = '',
   teacherSignName = '',
   completeness = null,
+  teacherOnly = false,
 }) {
   const schoolName = school?.name || 'TK IT Ar-Rahman Al-Ikhlas Sindangkerta';
   const schoolNpsn = school?.npsn || '70062732';
 
   // Blokir cetak bila pengguna menekan Ctrl+P / menu Cetak browser saat data belum lengkap
-  if (completeness && !completeness.canPrint) {
+  // (kecuali mode khusus Guru telah dikonfirmasi dan penilaian Guru lengkap 7/7)
+  const isBlocked =
+    completeness && !completeness.canPrint && !(teacherOnly && completeness.teacherFilled === 7);
+
+  if (isBlocked) {
     return (
       <div className="print-only semester-print-doc">
         <div
@@ -222,9 +277,9 @@ export function ReportPrintDocument({
           <thead>
             <tr>
               <th style={{ width: 32, textAlign: 'center' }}>No</th>
-              <th style={{ width: '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
-              <th style={{ width: '34%' }}>Capaian di Sekolah (Guru)</th>
-              <th style={{ width: '34%' }}>Capaian di Rumah (Wali Murid)</th>
+              <th style={{ width: teacherOnly ? '34%' : '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+              <th style={{ width: teacherOnly ? '60%' : '34%' }}>Capaian di Sekolah (Guru)</th>
+              {!teacherOnly && <th style={{ width: '34%' }}>Capaian di Rumah (Wali Murid)</th>}
             </tr>
           </thead>
           <tbody>
@@ -247,27 +302,37 @@ export function ReportPrintDocument({
                       </div>
                     )}
                   </td>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>
-                      {pEntry?.level > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
-                    </div>
-                    {pEntry?.note && (
-                      <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
-                        “{pEntry.note}”
+                  {!teacherOnly && (
+                    <td>
+                      <div style={{ fontWeight: 700 }}>
+                        {pEntry?.level > 0 ? `${pObj.label} (${pObj.code})` : 'Belum diisi'}
                       </div>
-                    )}
-                  </td>
+                      {pEntry?.note && (
+                        <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
+                          “{pEntry.note}”
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}
           </tbody>
         </table>
 
-        <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+        <div style={{ fontSize: 11, color: '#374151', marginBottom: teacherOnly ? 6 : 12 }}>
           <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
         </div>
+        {teacherOnly && <TeacherOnlyFootnote />}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 22 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: teacherOnly ? '1fr' : '1fr 1fr',
+            gap: 12,
+            marginBottom: 22,
+          }}
+        >
           <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
             <div style={{ fontWeight: 800, marginBottom: 4 }}>
               Catatan Refleksi Sekolah{teacherNote && teacherNoteBy ? ` (${teacherNoteBy})` : ''}
@@ -276,12 +341,14 @@ export function ReportPrintDocument({
               {teacherNote || 'Belum ada catatan refleksi semester dari guru.'}
             </div>
           </div>
-          <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
-            <div style={{ fontWeight: 800, marginBottom: 4 }}>Catatan Refleksi Orang Tua / Wali</div>
-            <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
-              {parentNote || 'Belum ada catatan refleksi semester dari wali murid.'}
+          {!teacherOnly && (
+            <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
+              <div style={{ fontWeight: 800, marginBottom: 4 }}>Catatan Refleksi Orang Tua / Wali</div>
+              <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
+                {parentNote || 'Belum ada catatan refleksi semester dari wali murid.'}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <PrintSignatures
@@ -290,6 +357,7 @@ export function ReportPrintDocument({
           teacherSignName={teacherSignName}
           principalName={principalName}
           includePrincipal
+          hideParentSignature={teacherOnly}
         />
       </div>
     );
@@ -315,9 +383,9 @@ export function ReportPrintDocument({
           <thead>
             <tr>
               <th style={{ width: 32, textAlign: 'center' }}>No</th>
-              <th style={{ width: '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
-              <th style={{ width: '34%' }}>Capaian di Sekolah (Guru)</th>
-              <th style={{ width: '34%' }}>Capaian di Rumah (Wali Murid)</th>
+              <th style={{ width: teacherOnly ? '34%' : '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+              <th style={{ width: teacherOnly ? '60%' : '34%' }}>Capaian di Sekolah (Guru)</th>
+              {!teacherOnly && <th style={{ width: '34%' }}>Capaian di Rumah (Wali Murid)</th>}
             </tr>
           </thead>
           <tbody>
@@ -338,23 +406,26 @@ export function ReportPrintDocument({
                       </div>
                     )}
                   </td>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>{pObj.label} ({pObj.code})</div>
-                    {pEntry?.note && (
-                      <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
-                        “{pEntry.note}”
-                      </div>
-                    )}
-                  </td>
+                  {!teacherOnly && (
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{pObj.label} ({pObj.code})</div>
+                      {pEntry?.note && (
+                        <div style={{ fontSize: 11, color: '#374151', marginTop: 2, fontStyle: 'italic' }}>
+                          “{pEntry.note}”
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}
           </tbody>
         </table>
 
-        <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+        <div style={{ fontSize: 11, color: '#374151', marginBottom: teacherOnly ? 6 : 12 }}>
           <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
         </div>
+        {teacherOnly && <TeacherOnlyFootnote />}
 
         <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
           <div style={{ fontWeight: 800, marginBottom: 4 }}>
@@ -371,6 +442,7 @@ export function ReportPrintDocument({
           teacherSignName={teacherSignName}
           principalName={principalName}
           includePrincipal
+          hideParentSignature={teacherOnly}
         />
       </div>
     );
@@ -395,9 +467,9 @@ export function ReportPrintDocument({
           <thead>
             <tr>
               <th style={{ width: 32, textAlign: 'center' }}>No</th>
-              <th style={{ width: '26%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
-              <th style={{ width: '35%' }}>Rekap Sekolah (Guru)</th>
-              <th style={{ width: '35%' }}>Rekap Rumah (Wali Murid)</th>
+              <th style={{ width: teacherOnly ? '32%' : '26%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+              <th style={{ width: teacherOnly ? '62%' : '35%' }}>Rekap Sekolah (Guru)</th>
+              {!teacherOnly && <th style={{ width: '35%' }}>Rekap Rumah (Wali Murid)</th>}
             </tr>
           </thead>
           <tbody>
@@ -411,13 +483,15 @@ export function ReportPrintDocument({
                 })
                 .filter(Boolean)
                 .join(' · ');
-              const pDailyCodes = weekDays
-                .map((wd) => {
-                  const lvl = getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, 'parent')?.level || 0;
-                  return lvl > 0 ? `${wd.label}:${LEVELS[lvl].code}` : null;
-                })
-                .filter(Boolean)
-                .join(' · ');
+              const pDailyCodes = teacherOnly
+                ? ''
+                : weekDays
+                    .map((wd) => {
+                      const lvl = getHabitSourceEntry(studentReports[wd.dateKey]?.habits, h.id, 'parent')?.level || 0;
+                      return lvl > 0 ? `${wd.label}:${LEVELS[lvl].code}` : null;
+                    })
+                    .filter(Boolean)
+                    .join(' · ');
 
               return (
                 <tr key={h.id}>
@@ -431,23 +505,26 @@ export function ReportPrintDocument({
                       <div style={{ fontSize: 10.5, color: '#374151', marginTop: 2 }}>{tDailyCodes}</div>
                     )}
                   </td>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>
-                      {pSum.levelObj.label} ({pSum.levelObj.code}) · {pSum.consistent}/{pSum.count} hr konsisten
-                    </div>
-                    {pDailyCodes && (
-                      <div style={{ fontSize: 10.5, color: '#374151', marginTop: 2 }}>{pDailyCodes}</div>
-                    )}
-                  </td>
+                  {!teacherOnly && (
+                    <td>
+                      <div style={{ fontWeight: 700 }}>
+                        {pSum.levelObj.label} ({pSum.levelObj.code}) · {pSum.consistent}/{pSum.count} hr konsisten
+                      </div>
+                      {pDailyCodes && (
+                        <div style={{ fontSize: 10.5, color: '#374151', marginTop: 2 }}>{pDailyCodes}</div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}
           </tbody>
         </table>
 
-        <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+        <div style={{ fontSize: 11, color: '#374151', marginBottom: teacherOnly ? 6 : 12 }}>
           <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
         </div>
+        {teacherOnly && <TeacherOnlyFootnote />}
 
         <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
           <div style={{ fontWeight: 800, marginBottom: 4 }}>
@@ -464,6 +541,7 @@ export function ReportPrintDocument({
           teacherSignName={teacherSignName}
           principalName={principalName}
           includePrincipal
+          hideParentSignature={teacherOnly}
         />
       </div>
     );
@@ -488,9 +566,9 @@ export function ReportPrintDocument({
         <thead>
           <tr>
             <th style={{ width: 32, textAlign: 'center' }}>No</th>
-            <th style={{ width: '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
-            <th style={{ width: '34%' }}>Rekap Sekolah (Guru)</th>
-            <th style={{ width: '34%' }}>Rekap Rumah (Wali Murid)</th>
+            <th style={{ width: teacherOnly ? '34%' : '28%' }}>7 Kebiasaan Anak Indonesia Hebat</th>
+            <th style={{ width: teacherOnly ? '60%' : '34%' }}>Rekap Sekolah (Guru)</th>
+            {!teacherOnly && <th style={{ width: '34%' }}>Rekap Rumah (Wali Murid)</th>}
           </tr>
         </thead>
         <tbody>
@@ -509,23 +587,26 @@ export function ReportPrintDocument({
                     {tSum.consistent} dari {tSum.count} hari konsisten ({Math.round((tSum.avg / 4) * 100)}%)
                   </div>
                 </td>
-                <td>
-                  <div style={{ fontWeight: 700 }}>
-                    {pSum.levelObj.label} ({pSum.levelObj.code})
-                  </div>
-                  <div style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>
-                    {pSum.consistent} dari {pSum.count} hari konsisten ({Math.round((pSum.avg / 4) * 100)}%)
-                  </div>
-                </td>
+                {!teacherOnly && (
+                  <td>
+                    <div style={{ fontWeight: 700 }}>
+                      {pSum.levelObj.label} ({pSum.levelObj.code})
+                    </div>
+                    <div style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>
+                      {pSum.consistent} dari {pSum.count} hari konsisten ({Math.round((pSum.avg / 4) * 100)}%)
+                    </div>
+                  </td>
+                )}
               </tr>
             );
           })}
         </tbody>
       </table>
 
-      <div style={{ fontSize: 11, color: '#374151', marginBottom: 12 }}>
+      <div style={{ fontSize: 11, color: '#374151', marginBottom: teacherOnly ? 6 : 12 }}>
         <strong>Keterangan:</strong> BB = Belum Muncul · MB = Mulai Muncul · BSH = Sering Muncul · BSB = Sudah Terbiasa
       </div>
+      {teacherOnly && <TeacherOnlyFootnote />}
 
       <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
         <div style={{ fontWeight: 800, marginBottom: 4 }}>
@@ -542,6 +623,7 @@ export function ReportPrintDocument({
         teacherSignName={teacherSignName}
         principalName={principalName}
         includePrincipal
+        hideParentSignature={teacherOnly}
       />
     </div>
   );

@@ -99,6 +99,7 @@ export function App() {
   const [semesterStudentId, setSemesterStudentId] = useState(null);
   const [reportStudentId, setReportStudentId] = useState(null);
   const [messageStudentId, setMessageStudentId] = useState(null);
+  const [messageDraft, setMessageDraft] = useState(null);
   const [showUDL, setShowUDL] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [toast, setToast] = useState('');
@@ -585,7 +586,23 @@ export function App() {
     }
   };
 
-  const handleArchiveSemesterToDrive = async ({ student, semesterKey: targetSemKey, silent = false }) => {
+  const handleOpenInAppMessage = useCallback(({ studentId, draftText = '' }) => {
+    if (!studentId) return;
+    setInputStudentId(null);
+    setSemesterStudentId(null);
+    setMessageStudentId(studentId);
+    if (draftText) {
+      setMessageDraft({ studentId, text: draftText });
+    }
+    setActiveTab('messages');
+  }, []);
+
+  const handleArchiveSemesterToDrive = async ({
+    student,
+    semesterKey: targetSemKey,
+    silent = false,
+    teacherOnly = false,
+  }) => {
     if (!session?.token || !student) return { ok: false, error: 'Sesi atau data anak tidak valid.' };
     try {
       const semEntry = boot.semesterReports[student.id]?.[targetSemKey] || {
@@ -610,6 +627,7 @@ export function App() {
         principalName: boot.principalName,
         teacherSignName,
         publishedDate,
+        teacherOnly,
       });
 
       const res = await api.uploadSemesterPdfToDrive(session.token, {
@@ -617,6 +635,7 @@ export function App() {
         semesterKey: targetSemKey,
         publishedDate,
         pdfBase64: pdf.pdfBase64,
+        teacherOnlyConfirmed: Boolean(teacherOnly),
       });
 
       if (res.semesterEntry) {
@@ -799,6 +818,7 @@ export function App() {
           onSaveSemesterReport={handleSaveSemesterReport}
           onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
           onToggleAttention={handleToggleStudentAttention}
+          onOpenInAppMessage={handleOpenInAppMessage}
         />
       ) : (
         <div className="scroll-content">
@@ -949,6 +969,7 @@ export function App() {
             dateKey={dateKey}
             onSaveSemesterReport={handleSaveSemesterReport}
             onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
+            onOpenInAppMessage={handleOpenInAppMessage}
           />
         );
       } else if (activeTab === 'messages') {
@@ -962,6 +983,8 @@ export function App() {
             onSelectStudent={setMessageStudentId}
             onSendMessage={handleSendMessage}
             onRefreshMessages={handleRefreshMessages}
+            initialDraft={messageDraft}
+            onConsumeDraft={() => setMessageDraft(null)}
           />
         );
       } else if (activeTab === 'settings') {
@@ -993,6 +1016,7 @@ export function App() {
             onSelectStudentForSemester={setSemesterStudentId}
             onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
             onToggleAttention={handleToggleStudentAttention}
+            onOpenInAppMessage={handleOpenInAppMessage}
           />
         );
       }

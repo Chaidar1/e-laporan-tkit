@@ -36,6 +36,8 @@ export function MessagesPage({
   onSelectStudent,
   onSendMessage,
   onRefreshMessages,
+  initialDraft = null,
+  onConsumeDraft = null,
 }) {
   const { speak, t } = useUDL();
   const [text, setText] = useState('');
@@ -99,6 +101,13 @@ export function MessagesPage({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [thread.length, activeStudent?.id]);
+
+  useEffect(() => {
+    if (initialDraft?.text && activeStudent?.id && initialDraft.studentId === activeStudent.id) {
+      setText(initialDraft.text);
+      onConsumeDraft?.();
+    }
+  }, [initialDraft, activeStudent?.id, onConsumeDraft]);
 
   const handleRefresh = async () => {
     if (!onRefreshMessages) return;

@@ -853,10 +853,6 @@ export function TeacherHomePage({
               Penilaian Sekolah (Guru) sudah 7/7 untuk <strong>{readyForDriveList.length + teacherOnlyDriveList.length} anak</strong>, namun wali murid dari{' '}
               <strong>{teacherOnlyDriveList.length} anak</strong> berikut belum melengkapi Catatan Rumah:{' '}
               <strong>{teacherOnlyDriveList.map((x) => x.student.name).join(', ')}</strong>.
-              <br />
-              Jika orang tua terkendala gawai/aplikasi dan sudah dikonfirmasi, pilih{' '}
-              <strong>Sudah Konfirmasi</strong> agar PDF anak tersebut tetap diarsipkan dalam format{' '}
-              <strong>khusus tabel penilaian Guru saja</strong> (tanpa tabel &amp; tanda tangan orang tua).
             </div>
 
             {showBatchReconfirmList && (

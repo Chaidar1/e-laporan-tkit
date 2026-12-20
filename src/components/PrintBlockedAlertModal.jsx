@@ -52,7 +52,7 @@ export function PrintBlockedAlertModal({
   const waUrl = buildWhatsAppUrl(student?.phone, reminderDraft);
 
   const spokenText = isBypassAvailable
-    ? `Catatan rumah oleh wali murid untuk ${periodTitle} belum lengkap, baru ${parentFilled} dari 7 kebiasaan. Penilaian sekolah sudah lengkap. Anda dapat memilih Batal, Konfirmasi Ulang untuk menghubungi wali murid, atau Sudah Konfirmasi untuk tetap melanjutkan dokumen format khusus penilaian guru saja.`
+    ? `Penilaian sekolah oleh guru sudah lengkap 7 dari 7, namun catatan rumah oleh wali murid untuk ${periodTitle} belum lengkap, baru ${parentFilled} dari 7 kebiasaan.`
     : message;
 
   return (
@@ -162,11 +162,7 @@ export function PrintBlockedAlertModal({
           {isBypassAvailable ? (
             <>
               Penilaian <strong>Sekolah (Guru)</strong> sudah lengkap 7/7, namun{' '}
-              <strong>Catatan Rumah oleh Wali Murid</strong> belum lengkap ({parentFilled}/7). Jika orang tua
-              terkendala gawai/aplikasi dan sudah dikonfirmasi secara langsung, pilih{' '}
-              <strong>Sudah Konfirmasi</strong> untuk melanjutkan{' '}
-              {pendingActionLabel ? <strong>{pendingActionLabel}</strong> : 'dokumen'} dalam format{' '}
-              <strong>khusus tabel penilaian Guru saja</strong> (tanpa tabel &amp; tanda tangan orang tua).
+              <strong>Catatan Rumah oleh Wali Murid</strong> belum lengkap ({parentFilled}/7).
             </>
           ) : (
             <>

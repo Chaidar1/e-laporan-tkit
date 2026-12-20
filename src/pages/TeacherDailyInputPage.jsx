@@ -9,6 +9,7 @@ import {
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 import { useSpeechDictation } from '../hooks/useSpeechDictation';
+import { HABIT_PHOTO_COMPRESS_OPTS, compressImageFile } from '../utils/imageCompression';
 
 export function TeacherDailyInputPage({
   user,
@@ -17,9 +18,11 @@ export function TeacherDailyInputPage({
   dateKey,
   onBack,
   onSaveHabit,
+  onToggleAttention,
   isOnline,
 }) {
   const { settings, speak, t } = useUDL();
+  const [togglingAttention, setTogglingAttention] = useState(false);
   const dayData = reports[student.id]?.[dateKey] || { habits: {}, teacherNote: '' };
 
   // Start at first unfilled habit by teacher (or step 0 if all filled)
@@ -36,6 +39,9 @@ export function TeacherDailyInputPage({
   const [level, setLevel] = useState(currentEntry.level || 0);
   const [note, setNote] = useState(currentEntry.note || '');
   const [photo, setPhoto] = useState(currentEntry.photo || '');
+  const [compressingPhoto, setCompressingPhoto] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState('');
+  const [photoError, setPhotoError] = useState('');
   const [generalNote, setGeneralNote] = useState(dayData.teacherNote || '');
   const [showPraise, setShowPraise] = useState(false);
   const [saveState, setSaveState] = useState('saved'); // 'saved' | 'saving'
@@ -45,6 +51,8 @@ export function TeacherDailyInputPage({
     setLevel(e.level || 0);
     setNote(e.note || '');
     setPhoto(e.photo || '');
+    setPhotoStatus('');
+    setPhotoError('');
     setShowPraise(false);
   }, [stepIdx, habit.id, student.id, dateKey]);
 
@@ -80,16 +88,23 @@ export function TeacherDailyInputPage({
     },
   });
 
-  const handlePhotoSelect = (e) => {
+  const handlePhotoSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = String(reader.result || '');
-      setPhoto(dataUrl);
-      await persistCurrent(level, note, dataUrl, generalNote);
-    };
-    reader.readAsDataURL(file);
+    setCompressingPhoto(true);
+    setPhotoError('');
+    setPhotoStatus('');
+    try {
+      const result = await compressImageFile(file, HABIT_PHOTO_COMPRESS_OPTS);
+      setPhoto(result.dataUrl);
+      setPhotoStatus(`Foto dioptimalkan (${result.originalKB} KB → ${result.compressedKB} KB)`);
+      await persistCurrent(level, note, result.dataUrl, generalNote);
+    } catch (err) {
+      setPhotoError(err?.message || 'Gagal memproses foto. Coba pilih foto lain.');
+    } finally {
+      setCompressingPhoto(false);
+      e.target.value = '';
+    }
   };
 
   const handleNext = async () => {
@@ -145,6 +160,65 @@ export function TeacherDailyInputPage({
             {student.name} · {student.classGroup} · {formatShortDateId(dateKey)}
           </div>
         </div>
+        {onToggleAttention && (
+          <button
+            type="button"
+            aria-pressed={Boolean(student.attention)}
+            aria-label={
+              student.attention
+                ? `Hapus tanda perlu perhatian untuk ${student.name}`
+                : `Tandai ${student.name} perlu perhatian`
+            }
+            title={student.attention ? 'Hapus tanda Perlu Perhatian' : 'Tandai Perlu Perhatian'}
+            disabled={togglingAttention}
+            onClick={async () => {
+              setTogglingAttention(true);
+              try {
+                await onToggleAttention(student.id, !student.attention);
+              } finally {
+                setTogglingAttention(false);
+              }
+            }}
+            style={{
+              minHeight: 44,
+              padding: '0 11px',
+              borderRadius: 16,
+              flex: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: '0.75rem',
+              fontWeight: 800,
+              cursor: togglingAttention ? 'wait' : 'pointer',
+              opacity: togglingAttention ? 0.65 : 1,
+              border:
+                settings.theme === 'contrast'
+                  ? `2px solid ${student.attention ? '#FFFF00' : '#FFFFFF'}`
+                  : student.attention
+                  ? '2px solid #DC2626'
+                  : '1.5px solid var(--border-input)',
+              background:
+                settings.theme === 'contrast'
+                  ? student.attention
+                    ? '#FFFF00'
+                    : '#000000'
+                  : student.attention
+                  ? '#FEE2E2'
+                  : 'var(--bg-card)',
+              color:
+                settings.theme === 'contrast'
+                  ? student.attention
+                    ? '#000000'
+                    : '#FFFFFF'
+                  : student.attention
+                  ? '#991B1B'
+                  : 'var(--text-muted)',
+            }}
+          >
+            <AppIcon name="alert" size={17} strokeWidth={2.4} />
+            <span>{student.attention ? 'Perhatian' : 'Tandai'}</span>
+          </button>
+        )}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -405,10 +479,19 @@ export function TeacherDailyInputPage({
             <AppIcon name={dictation.listening ? 'stop' : 'mic'} size={20} />
             <span>{dictation.listening ? 'Stop' : t.speakBtn}</span>
           </button>
-          <label className="btn-pill-outline" style={{ flex: 1, borderRadius: 14, minHeight: 48 }}>
+          <label
+            className="btn-pill-outline"
+            style={{ flex: 1, borderRadius: 14, minHeight: 48, opacity: compressingPhoto ? 0.65 : 1 }}
+          >
             <AppIcon name="camera" size={20} />
-            <span>{t.photoBtn}</span>
-            <input type="file" accept="image/*" onChange={handlePhotoSelect} style={{ display: 'none' }} />
+            <span>{compressingPhoto ? 'Memproses...' : t.photoBtn}</span>
+            <input
+              type="file"
+              accept="image/*"
+              disabled={compressingPhoto}
+              onChange={handlePhotoSelect}
+              style={{ display: 'none' }}
+            />
           </label>
           <button
             type="button"
@@ -421,7 +504,7 @@ export function TeacherDailyInputPage({
           </button>
         </div>
 
-        {dictation.error && (
+        {(dictation.error || photoError) && (
           <div
             role="alert"
             style={{
@@ -434,7 +517,13 @@ export function TeacherDailyInputPage({
               fontWeight: 700,
             }}
           >
-            {dictation.error}
+            {photoError || dictation.error}
+          </div>
+        )}
+
+        {photoStatus && photo && (
+          <div role="status" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#065F46' }}>
+            {photoStatus}
           </div>
         )}
 

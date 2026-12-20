@@ -46,7 +46,22 @@ const DB_CONNECTION_ERROR_CODES = new Set([
 const PORT = Number(process.env.PORT || 3000);
 const SESSION_TTL_DAYS = Number(process.env.SESSION_TTL_DAYS || 30);
 const MAX_BODY_BYTES = Number(process.env.MAX_BODY_BYTES || 8 * 1024 * 1024);
-const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
+const IS_PROD_ENV = Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
+const RAW_CORS_ORIGIN = String(process.env.CORS_ORIGIN || '').trim();
+const DEFAULT_PROD_ORIGINS = [
+  'https://e-laporan-anak.vercel.app',
+  process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : '',
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : '',
+].filter(Boolean);
+const DEFAULT_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+];
 
 const HABIT_IDS = new Set([
   'bangun_pagi',
@@ -187,18 +202,62 @@ function makeInitials(name) {
 // HTTP helper
 // ---------------------------------------------------------------------------
 
-function corsHeaders() {
-  return {
-    'Access-Control-Allow-Origin': CORS_ORIGIN,
+function resolveAllowedOrigin(req) {
+  const reqOrigin = typeof req?.headers?.origin === 'string' ? req.headers.origin.trim() : '';
+
+  // Wildcard '*' hanya diizinkan pada lingkungan lokal (non-produksi)
+  if (RAW_CORS_ORIGIN === '*' && !IS_PROD_ENV) {
+    return '*';
+  }
+
+  // Izinkan daftar domain yang dikonfigurasi (pisahkan dengan koma bila lebih dari satu)
+  const configuredList =
+    RAW_CORS_ORIGIN && RAW_CORS_ORIGIN !== '*'
+      ? RAW_CORS_ORIGIN.split(',')
+          .map((s) => s.trim().replace(/\/+$/, ''))
+          .filter(Boolean)
+      : IS_PROD_ENV
+      ? DEFAULT_PROD_ORIGINS
+      : [...DEFAULT_DEV_ORIGINS, ...DEFAULT_PROD_ORIGINS];
+
+  const allowSet = new Set(configuredList);
+
+  // Izinkan same-origin berdasarkan header Host saat berjalan di domain sendiri / preview Vercel
+  const host = typeof req?.headers?.host === 'string' ? req.headers.host.trim() : '';
+  if (host) {
+    allowSet.add(`https://${host}`);
+    if (!IS_PROD_ENV) allowSet.add(`http://${host}`);
+  }
+
+  if (!reqOrigin) {
+    return configuredList[0] || '';
+  }
+
+  const normalizedReqOrigin = reqOrigin.replace(/\/+$/, '');
+  return allowSet.has(normalizedReqOrigin) ? normalizedReqOrigin : '';
+}
+
+function corsHeaders(req = null) {
+  const allowedOrigin = resolveAllowedOrigin(req);
+  const headers = {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
   };
+  if (allowedOrigin) {
+    headers['Access-Control-Allow-Origin'] = allowedOrigin;
+    if (allowedOrigin !== '*') {
+      headers.Vary = 'Origin';
+    }
+  }
+  return headers;
 }
 
 function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    ...corsHeaders(),
+    ...corsHeaders(res._req || null),
   });
   res.end(JSON.stringify(data));
 }
@@ -332,6 +391,7 @@ async function getAuthorizedStudent(session, studentId) {
   );
   const student = rows[0];
   if (!student) throw new HttpError(404, 'Data anak tidak ditemukan.');
+  if (student.is_active === false) throw new HttpError(403, 'Akun anak tidak aktif.');
 
   if (session.role === 'parent') {
     if (session.userId !== student.id) throw new HttpError(403, 'Akses ditolak.');
@@ -339,7 +399,7 @@ async function getAuthorizedStudent(session, studentId) {
   }
 
   const teacher = await getTeacher(session.userId);
-  if (!teacher) throw new HttpError(403, 'Akses ditolak.');
+  if (!teacher || teacher.is_active === false) throw new HttpError(403, 'Akses ditolak.');
   if (teacher.school_id !== student.school_id) {
     throw new HttpError(403, 'Akses ditolak.');
   }
@@ -396,16 +456,16 @@ async function assertPhoneAvailable(phone, excludeId = null) {
 
 async function getAllowedStudents(session) {
   if (session.role === 'parent') {
-    const { rows } = await query('SELECT * FROM students WHERE id = $1', [session.userId]);
+    const { rows } = await query('SELECT * FROM students WHERE id = $1 AND is_active = TRUE', [session.userId]);
     return new Map(rows.map((r) => [r.id, r]));
   }
   const teacher = await getTeacher(session.userId);
-  if (!teacher) return new Map();
+  if (!teacher || teacher.is_active === false) return new Map();
   const { rows } =
     teacher.role === 'principal'
-      ? await query('SELECT * FROM students WHERE school_id = $1', [teacher.school_id])
+      ? await query('SELECT * FROM students WHERE school_id = $1 AND is_active = TRUE', [teacher.school_id])
       : await query(
-          'SELECT * FROM students WHERE school_id = $1 AND class_group = $2',
+          'SELECT * FROM students WHERE school_id = $1 AND class_group = $2 AND is_active = TRUE',
           [teacher.school_id, teacher.class_group]
         );
   return new Map(rows.map((r) => [r.id, r]));
@@ -907,9 +967,11 @@ const MIME_TYPES = {
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
@@ -952,11 +1014,13 @@ function serveStatic(req, res, pathname) {
   }
 
   const ext = path.extname(filePath).toLowerCase();
+  const baseName = path.basename(filePath).toLowerCase();
   const stat = fs.statSync(filePath);
+  const noCache = ext === '.html' || ext === '.webmanifest' || baseName === 'sw.js';
   res.writeHead(200, {
     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
     'Content-Length': stat.size,
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+    'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600',
   });
   if (req.method === 'HEAD') return res.end();
   return fs.createReadStream(filePath).pipe(res);
@@ -1083,6 +1147,80 @@ async function handleLogin(req, res) {
   });
 }
 
+async function handleChangeOwnPin(req, res) {
+  const session = await requireSession(req);
+  const body = await readJsonBody(req);
+  const currentPin = String(body.currentPin ?? '').trim();
+  const newPin = String(body.newPin ?? '').trim();
+
+  if (!currentPin) {
+    throw new HttpError(400, 'PIN lama wajib diisi.');
+  }
+  if (!isValidPin(newPin)) {
+    throw new HttpError(400, 'PIN baru harus terdiri dari 6 angka.');
+  }
+  if (newPin === currentPin) {
+    throw new HttpError(400, 'PIN baru harus berbeda dari PIN lama.');
+  }
+
+  const attemptKey = getAttemptKey(req, `changepin:${session.role}`, session.userId);
+  if (isLoginBlocked(attemptKey)) {
+    throw new HttpError(429, 'Terlalu banyak percobaan ubah PIN. Coba lagi beberapa menit lagi.');
+  }
+
+  const table =
+    session.role === 'admin'
+      ? 'admins'
+      : session.role === 'teacher' || session.role === 'principal'
+      ? 'teachers'
+      : session.role === 'parent'
+      ? 'students'
+      : null;
+
+  if (!table) {
+    throw new HttpError(403, 'Peran akun tidak valid.');
+  }
+
+  const { rows } = await query(`SELECT id, pin_hash, is_active FROM ${table} WHERE id = $1`, [
+    session.userId,
+  ]);
+  const account = rows[0];
+  if (!account) {
+    throw new HttpError(404, 'Akun tidak ditemukan.');
+  }
+  if (account.is_active === false) {
+    throw new HttpError(403, 'Akun sedang dinonaktifkan.');
+  }
+
+  if (!verifyPin(currentPin, account.pin_hash)) {
+    recordLoginFailure(attemptKey);
+    throw new HttpError(400, 'PIN lama tidak sesuai.');
+  }
+
+  loginAttempts.delete(attemptKey);
+  const nextHash = hashPin(newPin);
+
+  if (table === 'teachers') {
+    await query('UPDATE teachers SET pin_hash = $1 WHERE id = $2', [nextHash, session.userId]);
+    await query(
+      "DELETE FROM sessions WHERE user_id = $1 AND role IN ('teacher', 'principal') AND token <> $2",
+      [session.userId, session.token]
+    );
+  } else {
+    await query(`UPDATE ${table} SET pin_hash = $1, updated_at = now() WHERE id = $2`, [
+      nextHash,
+      session.userId,
+    ]);
+    await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2 AND token <> $3', [
+      session.userId,
+      session.role,
+      session.token,
+    ]);
+  }
+
+  return sendJson(res, 200, { ok: true, message: 'PIN berhasil diperbarui.' });
+}
+
 async function handleBootstrap(req, res) {
   const session = await requireSession(req);
 
@@ -1135,6 +1273,7 @@ async function handleBootstrap(req, res) {
     );
     const student = rows[0];
     if (!student) throw new HttpError(404, 'Data anak tidak ditemukan.');
+    if (student.is_active === false) throw new HttpError(403, 'Akun anak tidak aktif.');
 
     const teacherRes = await query(
       `SELECT id, name, full_name, role, class_group
@@ -1193,18 +1332,19 @@ async function handleBootstrap(req, res) {
 
   const teacher = await getTeacher(session.userId);
   if (!teacher) throw new HttpError(404, 'Data guru tidak ditemukan.');
+  if (teacher.is_active === false) throw new HttpError(403, 'Akun guru tidak aktif.');
 
   const studentsRes =
     teacher.role === 'principal'
       ? await query(
           `SELECT * FROM students
-           WHERE school_id = $1
+           WHERE school_id = $1 AND is_active = TRUE
            ORDER BY class_group ASC, name ASC`,
           [teacher.school_id]
         )
       : await query(
           `SELECT * FROM students
-           WHERE school_id = $1 AND class_group = $2
+           WHERE school_id = $1 AND class_group = $2 AND is_active = TRUE
            ORDER BY name ASC`,
           [teacher.school_id, teacher.class_group]
         );
@@ -1618,11 +1758,12 @@ async function handleUpdateStudent(req, res, studentId) {
 
   const allowedCommon = ['photo', 'reminderTime', 'reminderEnabled'];
   const allowedTeacher = ['attention', 'pin', 'parentName', 'phone', 'name'];
+  const isStaff = session.role === 'teacher' || session.role === 'principal';
 
   for (const field of Object.keys(patch)) {
     const value = patch[field];
     const isTeacherOnly = allowedTeacher.includes(field);
-    if (!allowedCommon.includes(field) && !(session.role === 'teacher' && isTeacherOnly)) {
+    if (!allowedCommon.includes(field) && !(isStaff && isTeacherOnly)) {
       continue;
     }
     if (value === undefined) continue;
@@ -1828,6 +1969,12 @@ async function handleAdminUpdateAccount(req, res, accountType, id) {
     if (rows.length === 0) throw new HttpError(404, 'Akun admin tidak ditemukan.');
     if (patch.isActive === false) {
       await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2', [id, 'admin']);
+    } else if (patch.pinHash) {
+      await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2 AND token <> $3', [
+        id,
+        'admin',
+        session.token,
+      ]);
     }
     return sendJson(res, 200, { ok: true, account: toSafeAdmin(rows[0]) });
   }
@@ -1858,7 +2005,7 @@ async function handleAdminUpdateAccount(req, res, accountType, id) {
       params
     );
     if (rows.length === 0) throw new HttpError(404, 'Akun tidak ditemukan.');
-    if (patch.isActive === false) {
+    if (patch.isActive === false || patch.pinHash) {
       await query("DELETE FROM sessions WHERE user_id = $1 AND role IN ('teacher', 'principal')", [id]);
     }
     return sendJson(res, 200, { ok: true, account: toSafeTeacher(rows[0]) });
@@ -1890,7 +2037,7 @@ async function handleAdminUpdateAccount(req, res, accountType, id) {
     params
   );
   if (rows.length === 0) throw new HttpError(404, 'Data siswa / wali tidak ditemukan.');
-  if (patch.isActive === false) {
+  if (patch.isActive === false || patch.pinHash) {
     await query('DELETE FROM sessions WHERE user_id = $1 AND role = $2', [id, 'parent']);
   }
   return sendJson(res, 200, { ok: true, student: toSafeStudent(rows[0]) });
@@ -2012,7 +2159,7 @@ async function handleTts(req, res) {
       'Content-Length': cachedWav.length,
       'Cache-Control': 'public, max-age=86400',
       'X-TTS-Cache': 'HIT',
-      ...corsHeaders(),
+      ...corsHeaders(req),
     });
     return res.end(cachedWav);
   }
@@ -2082,7 +2229,7 @@ async function handleTts(req, res) {
     'Content-Length': outBuf.length,
     'Cache-Control': 'public, max-age=86400',
     'X-TTS-Cache': 'MISS',
-    ...corsHeaders(),
+    ...corsHeaders(req),
   });
   return res.end(outBuf);
 }
@@ -2091,7 +2238,7 @@ async function handleTts(req, res) {
 // Server
 // ---------------------------------------------------------------------------
 
-// Dipakai oleh server lokal (server.js) maupun Serverless Function Vercel (api/[...path].js).
+// Dipakai oleh server lokal (server.js) maupun Serverless Function Vercel (api/index.js).
 // Inisialisasi DB (skema + seed) dilakukan sekali secara lazy dan aman untuk cold start.
 let dbReadyPromise = null;
 export function ensureDb() {
@@ -2105,8 +2252,9 @@ export function ensureDb() {
 }
 
 export async function handleRequest(req, res) {
+  res._req = req;
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders());
+    res.writeHead(204, corsHeaders(req));
     return res.end();
   }
 
@@ -2136,6 +2284,10 @@ export async function handleRequest(req, res) {
           await query('DELETE FROM sessions WHERE token = $1', [session.token]);
         }
         return sendJson(res, 200, { ok: true });
+      }
+
+      if (pathname === '/api/account/change-pin' && req.method === 'POST') {
+        return await handleChangeOwnPin(req, res);
       }
 
       if (pathname === '/api/bootstrap' && req.method === 'GET') {

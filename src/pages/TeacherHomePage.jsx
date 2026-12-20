@@ -24,10 +24,12 @@ export function TeacherHomePage({
   onSelectStudentForInput,
   onSelectStudentForSemester,
   onArchiveSemesterToDrive,
+  onToggleAttention,
 }) {
   const { settings, speak, t } = useUDL();
   const [filter, setFilter] = useState('all'); // 'all' | 'incomplete' | 'attention'
   const [classFilter, setClassFilter] = useState('all'); // 'all' | 'TK A' | 'TK B' | ...
+  const [togglingAttentionId, setTogglingAttentionId] = useState(null);
   const [batchProgress, setBatchProgress] = useState(null); // { done, total, currentName }
   const [batchResult, setBatchResult] = useState(null); // { okCount, skippedCount, failMsg }
 
@@ -455,6 +457,25 @@ export function TeacherHomePage({
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {filteredList.length === 0 && (
+          <div
+            className="card-surface"
+            style={{
+              padding: 16,
+              textAlign: 'center',
+              color: 'var(--text-muted)',
+              fontSize: '0.875rem',
+              fontWeight: 700,
+              lineHeight: 1.45,
+            }}
+          >
+            {filter === 'attention'
+              ? 'Belum ada anak yang ditandai "Perlu Perhatian". Ketuk ikon tanda seru pada kartu anak untuk menandai.'
+              : filter === 'incomplete'
+              ? 'Alhamdulillah, semua anak pada daftar ini sudah lengkap.'
+              : 'Belum ada data siswa aktif pada pilihan kelas ini.'}
+          </div>
+        )}
         {filteredList.map(({ student: s, teacherFilled, parentFilled, statusType, driveArchive }) => {
           const badge =
             statusType === 'complete'
@@ -463,144 +484,221 @@ export function TeacherHomePage({
               ? { label: t.statusPartial, icon: 'half', bg: '#FFE7B0', fg: '#6B3A00' }
               : { label: t.statusNone, icon: 'clock', bg: '#E5E7EB', fg: '#1F2937' };
 
+          const isAttention = Boolean(s.attention);
+          const isToggling = togglingAttentionId === s.id;
+
           return (
-            <button
+            <div
               key={s.id}
-              type="button"
-              onClick={() =>
-                mode === 'semester'
-                  ? onSelectStudentForSemester?.(s.id)
-                  : onSelectStudentForInput(s.id)
-              }
               className="card-surface habit-card-row"
               style={{
                 minHeight: 74,
                 width: '100%',
                 borderRadius: 20,
-                padding: '10px 13px',
+                padding: '6px 8px 6px 6px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 12,
-                textAlign: 'left',
-                color: 'var(--text-main)',
-                cursor: 'pointer',
+                gap: 6,
+                borderColor:
+                  isAttention && settings.theme !== 'contrast' ? '#FCA5A5' : undefined,
               }}
             >
-              <div
+              <button
+                type="button"
+                onClick={() =>
+                  mode === 'semester'
+                    ? onSelectStudentForSemester?.(s.id)
+                    : onSelectStudentForInput(s.id)
+                }
                 style={{
-                  width: 46,
-                  height: 46,
-                  borderRadius: 16,
-                  background: s.abg,
-                  color: s.afg,
-                  fontSize: '1rem',
-                  fontWeight: 800,
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 62,
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '4px 6px',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  flex: 'none',
-                  overflow: 'hidden',
-                  border: '2px solid #FFFFFF',
-                  boxShadow: '0 3px 8px rgba(0,0,0,0.08)',
-                }}
-              >
-                {s.photo ? (
-                  <img src={s.photo} alt={s.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  s.initials
-                )}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>{s.name}</span>
-                  {(user.role === 'principal' || availableClasses.length > 1) && s.classGroup && (
-                    <span
-                      style={{
-                        padding: '1px 8px',
-                        borderRadius: 999,
-                        background: 'var(--bg-sky)',
-                        color: 'var(--text-sky)',
-                        fontSize: '0.7rem',
-                        fontWeight: 800,
-                      }}
-                    >
-                      {s.classGroup}
-                    </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                      background: 'var(--bg-mint)',
-                      color: 'var(--primary-deep)',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                    }}
-                  >
-                    Sekolah {teacherFilled}/7
-                  </span>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                      background: 'var(--bg-amber)',
-                      color: 'var(--text-amber)',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                    }}
-                  >
-                    Rumah {parentFilled}/7
-                  </span>
-                  {driveArchive && (
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        background: '#D1FAE5',
-                        color: '#065F46',
-                        fontSize: '0.72rem',
-                        fontWeight: 800,
-                      }}
-                    >
-                      Drive ✓
-                    </span>
-                  )}
-                  {s.attention && (
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        background: '#FEE2E2',
-                        color: '#991B1B',
-                        fontSize: '0.72rem',
-                        fontWeight: 800,
-                      }}
-                    >
-                      Perhatian
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div
-                style={{
-                  flex: 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '6px 10px',
+                  gap: 11,
+                  textAlign: 'left',
+                  color: 'var(--text-main)',
+                  cursor: 'pointer',
                   borderRadius: 14,
-                  background: badge.bg,
-                  color: badge.fg,
-                  fontSize: '0.8125rem',
-                  fontWeight: 800,
                 }}
               >
-                <AppIcon name={badge.icon} size={16} strokeWidth={2.5} />
-                <span>{badge.label}</span>
-              </div>
-            </button>
+                <div
+                  style={{
+                    width: 46,
+                    height: 46,
+                    borderRadius: 16,
+                    background: s.abg,
+                    color: s.afg,
+                    fontSize: '1rem',
+                    fontWeight: 800,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flex: 'none',
+                    overflow: 'hidden',
+                    border: '2px solid #FFFFFF',
+                    boxShadow: '0 3px 8px rgba(0,0,0,0.08)',
+                  }}
+                >
+                  {s.photo ? (
+                    <img src={s.photo} alt={s.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    s.initials
+                  )}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '1rem', fontWeight: 800, lineHeight: 1.2 }}>{s.name}</span>
+                    {(user.role === 'principal' || availableClasses.length > 1) && s.classGroup && (
+                      <span
+                        style={{
+                          padding: '1px 8px',
+                          borderRadius: 999,
+                          background: 'var(--bg-sky)',
+                          color: 'var(--text-sky)',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                        }}
+                      >
+                        {s.classGroup}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: 'var(--bg-mint)',
+                        color: 'var(--primary-deep)',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      Sekolah {teacherFilled}/7
+                    </span>
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: 'var(--bg-amber)',
+                        color: 'var(--text-amber)',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      Rumah {parentFilled}/7
+                    </span>
+                    {driveArchive && (
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: '#D1FAE5',
+                          color: '#065F46',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                        }}
+                      >
+                        Drive ✓
+                      </span>
+                    )}
+                    {isAttention && (
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: '#FEE2E2',
+                          color: '#991B1B',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                        }}
+                      >
+                        Perhatian
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    flex: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '6px 9px',
+                    borderRadius: 14,
+                    background: badge.bg,
+                    color: badge.fg,
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                  }}
+                >
+                  <AppIcon name={badge.icon} size={15} strokeWidth={2.5} />
+                  <span>{badge.label}</span>
+                </div>
+              </button>
+
+              {onToggleAttention && (
+                <button
+                  type="button"
+                  aria-pressed={isAttention}
+                  aria-label={
+                    isAttention
+                      ? `Hapus tanda perlu perhatian untuk ${s.name}`
+                      : `Tandai ${s.name} perlu perhatian`
+                  }
+                  title={isAttention ? 'Hapus tanda Perlu Perhatian' : 'Tandai Perlu Perhatian'}
+                  disabled={isToggling}
+                  onClick={async () => {
+                    setTogglingAttentionId(s.id);
+                    try {
+                      await onToggleAttention(s.id, !isAttention);
+                    } finally {
+                      setTogglingAttentionId(null);
+                    }
+                  }}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 14,
+                    flex: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: isToggling ? 'wait' : 'pointer',
+                    opacity: isToggling ? 0.6 : 1,
+                    border:
+                      settings.theme === 'contrast'
+                        ? `2px solid ${isAttention ? '#FFFF00' : '#FFFFFF'}`
+                        : isAttention
+                        ? '2px solid #DC2626'
+                        : '1.5px solid var(--border-input)',
+                    background:
+                      settings.theme === 'contrast'
+                        ? isAttention
+                          ? '#FFFF00'
+                          : '#000000'
+                        : isAttention
+                        ? '#FEE2E2'
+                        : 'var(--bg-page)',
+                    color:
+                      settings.theme === 'contrast'
+                        ? isAttention
+                          ? '#000000'
+                          : '#FFFFFF'
+                        : isAttention
+                        ? '#B91C1C'
+                        : 'var(--text-muted)',
+                  }}
+                >
+                  <AppIcon name="alert" size={20} strokeWidth={2.3} />
+                </button>
+              )}
+            </div>
           );
         })}
       </div>

@@ -506,6 +506,45 @@ export function App() {
     }
   };
 
+  const handleToggleStudentAttention = async (studentId, nextAttention) => {
+    if (!session?.token) return false;
+    const prevStudent = boot.students.find((s) => s.id === studentId);
+    const prevAttention = Boolean(prevStudent?.attention);
+    updateStudentLocal({ id: studentId, attention: Boolean(nextAttention) });
+    try {
+      const result = await api.updateStudent(session.token, studentId, {
+        attention: Boolean(nextAttention),
+      });
+      if (result.student) updateStudentLocal(result.student);
+      const childName = result.student?.name || prevStudent?.name || 'Anak';
+      showToast(
+        nextAttention
+          ? `${childName} ditandai Perlu Perhatian.`
+          : `Tanda Perlu Perhatian untuk ${childName} dilepas.`
+      );
+      return true;
+    } catch (err) {
+      updateStudentLocal({ id: studentId, attention: prevAttention });
+      if (err.status === 401) expireSession();
+      else showToast(err.message || 'Gagal memperbarui status perhatian anak.');
+      return false;
+    }
+  };
+
+  const handleChangeOwnPin = async ({ currentPin, newPin }) => {
+    if (!session?.token) throw new Error('Sesi tidak aktif.');
+    try {
+      const result = await api.changePin(session.token, { currentPin, newPin });
+      showToast('PIN berhasil diperbarui. Gunakan PIN baru untuk masuk berikutnya.');
+      return result;
+    } catch (err) {
+      if (err.status === 401) {
+        expireSession();
+      }
+      throw err;
+    }
+  };
+
   const handleSendMessage = async (payload) => {
     if (!session?.token) return false;
     try {
@@ -759,6 +798,7 @@ export function App() {
           onBack={() => setSemesterStudentId(null)}
           onSaveSemesterReport={handleSaveSemesterReport}
           onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
+          onToggleAttention={handleToggleStudentAttention}
         />
       ) : (
         <div className="scroll-content">
@@ -780,6 +820,7 @@ export function App() {
           dateKey={dateKey}
           onBack={() => setInputStudentId(null)}
           onSaveHabit={handleSaveHabit}
+          onToggleAttention={handleToggleStudentAttention}
           isOnline={online}
         />
       ) : (
@@ -800,6 +841,7 @@ export function App() {
             <ProfileSettingsPage
               user={user}
               school={boot.school}
+              onChangePin={handleChangeOwnPin}
               onOpenUDL={handleOpenUDL}
               onOpenGuide={handleOpenGuide}
               onLogout={handleLogout}
@@ -841,27 +883,7 @@ export function App() {
               onSaveSemesterReport={handleSaveSemesterReport}
             />
           );
-        } else if (activeTab === 'report') {
-        page = (
-          <ParentReportPage
-            viewerRole={role}
-            school={boot.school}
-            students={boot.students}
-            selectedStudentId={reportStudentId || student?.id}
-            onSelectStudent={setReportStudentId}
-            teacherName={boot.teacherName}
-            teacherFullName={boot.teacherFullName}
-            principalName={boot.principalName}
-            classTeachers={boot.classTeachers}
-            driveConfigured={boot.driveConfigured}
-            reports={boot.reports}
-            semesterReports={boot.semesterReports}
-            dateKey={dateKey}
-            onSaveSemesterReport={handleSaveSemesterReport}
-            onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
-          />
-        );
-      } else if (activeTab === 'messages') {
+        } else if (activeTab === 'messages') {
           page = (
             <MessagesPage
               user={user}
@@ -882,6 +904,7 @@ export function App() {
               school={boot.school}
               student={student}
               onUpdateReminder={handleUpdateReminder}
+              onChangePin={handleChangeOwnPin}
               onOpenUDL={handleOpenUDL}
               onOpenGuide={handleOpenGuide}
               onLogout={handleLogout}
@@ -946,6 +969,7 @@ export function App() {
           <ProfileSettingsPage
             user={user}
             school={boot.school}
+            onChangePin={handleChangeOwnPin}
             onOpenUDL={handleOpenUDL}
             onOpenGuide={handleOpenGuide}
             onLogout={handleLogout}
@@ -968,6 +992,7 @@ export function App() {
             onSelectStudentForInput={setInputStudentId}
             onSelectStudentForSemester={setSemesterStudentId}
             onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
+            onToggleAttention={handleToggleStudentAttention}
           />
         );
       }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import logoImg from '../assets/logo.png';
 import { AppIcon } from '../components/Icons';
+import { PWAInstallCard } from '../components/PWAInstallCard';
 import { useUDL } from '../context/UDLContext';
 
 export function ProfileSettingsPage({
@@ -8,6 +9,7 @@ export function ProfileSettingsPage({
   school,
   student,
   onUpdateReminder,
+  onChangePin,
   onOpenUDL,
   onOpenGuide,
   onLogout,
@@ -17,6 +19,15 @@ export function ProfileSettingsPage({
   const [remTime, setRemTime] = useState(student?.reminderTime || '19:30');
   const [savedNotice, setSavedNotice] = useState(false);
 
+  const [pinOpen, setPinOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [showPinDigits, setShowPinDigits] = useState(false);
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinError, setPinError] = useState('');
+  const [pinSuccess, setPinSuccess] = useState('');
+
   const handleSaveReminder = async (nextEnabled, nextTime) => {
     setRemEnabled(nextEnabled);
     setRemTime(nextTime);
@@ -25,6 +36,49 @@ export function ProfileSettingsPage({
     }
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2000);
+  };
+
+  const resetPinForm = () => {
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+    setPinError('');
+  };
+
+  const handleSubmitPin = async (e) => {
+    e.preventDefault();
+    if (!onChangePin || pinSaving) return;
+    setPinError('');
+    setPinSuccess('');
+
+    if (!/^\d{6}$/.test(currentPin)) {
+      setPinError('PIN lama harus terdiri dari 6 angka.');
+      return;
+    }
+    if (!/^\d{6}$/.test(newPin)) {
+      setPinError('PIN baru harus terdiri dari 6 angka.');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinError('Konfirmasi PIN baru tidak sama dengan PIN baru.');
+      return;
+    }
+    if (newPin === currentPin) {
+      setPinError('PIN baru harus berbeda dari PIN lama.');
+      return;
+    }
+
+    setPinSaving(true);
+    try {
+      await onChangePin({ currentPin, newPin });
+      resetPinForm();
+      setPinSuccess('PIN berhasil diperbarui! Gunakan PIN baru untuk masuk berikutnya.');
+      setPinOpen(false);
+    } catch (err) {
+      setPinError(err?.message || 'Gagal memperbarui PIN.');
+    } finally {
+      setPinSaving(false);
+    }
   };
 
   return (
@@ -185,6 +239,230 @@ export function ProfileSettingsPage({
         </button>
       </div>
 
+      {onChangePin && (
+        <div className="card-surface" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <button
+            type="button"
+            aria-expanded={pinOpen}
+            onClick={() => {
+              setPinOpen((v) => !v);
+              setPinError('');
+              if (!pinOpen) setPinSuccess('');
+            }}
+            style={{
+              padding: '14px 16px',
+              minHeight: 70,
+              border: 0,
+              borderBottom: pinOpen ? '2px solid var(--border-divider)' : 0,
+              background: 'transparent',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              textAlign: 'left',
+              cursor: 'pointer',
+              color: 'var(--text-main)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <span
+                className="paud-icon-badge"
+                style={{
+                  background: 'var(--bg-mint)',
+                  color: 'var(--primary-deep)',
+                  fontWeight: 900,
+                  fontSize: '0.85rem',
+                }}
+              >
+                PIN
+              </span>
+              <div>
+                <div style={{ fontSize: '1rem', fontWeight: 800 }}>Ubah PIN Masuk (6 Angka)</div>
+                <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+                  {user.role === 'admin'
+                    ? 'Ganti PIN akun Anda sendiri (untuk reset PIN peran lain, gunakan tab Kelola Akun)'
+                    : 'Ganti PIN akun Anda sendiri. Jika lupa PIN lama, hubungi Admin sekolah.'}
+                </div>
+              </div>
+            </div>
+            <AppIcon
+              name="chevronRight"
+              size={22}
+              color="var(--text-muted)"
+            />
+          </button>
+
+          {pinSuccess && !pinOpen && (
+            <div
+              role="status"
+              style={{
+                margin: '0 14px 14px',
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: '#ECFDF5',
+                border: '1.5px solid #059669',
+                color: '#065F46',
+                fontSize: '0.84rem',
+                fontWeight: 700,
+              }}
+            >
+              {pinSuccess}
+            </div>
+          )}
+
+          {pinOpen && (
+            <form
+              onSubmit={handleSubmitPin}
+              style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label htmlFor="pin-current" style={{ fontSize: '0.84rem', fontWeight: 800 }}>
+                  PIN Lama (6 angka)
+                </label>
+                <input
+                  id="pin-current"
+                  type={showPinDigits ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="current-password"
+                  maxLength={6}
+                  required
+                  value={currentPin}
+                  onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Masukkan 6 angka PIN saat ini"
+                  style={{
+                    height: 46,
+                    borderRadius: 12,
+                    border: '2px solid var(--border-input)',
+                    padding: '0 12px',
+                    fontSize: '1rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.18em',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label htmlFor="pin-new" style={{ fontSize: '0.84rem', fontWeight: 800 }}>
+                  PIN Baru (6 angka)
+                </label>
+                <input
+                  id="pin-new"
+                  type={showPinDigits ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={6}
+                  required
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Masukkan 6 angka PIN baru"
+                  style={{
+                    height: 46,
+                    borderRadius: 12,
+                    border: '2px solid var(--border-input)',
+                    padding: '0 12px',
+                    fontSize: '1rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.18em',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label htmlFor="pin-confirm" style={{ fontSize: '0.84rem', fontWeight: 800 }}>
+                  Ulangi PIN Baru (6 angka)
+                </label>
+                <input
+                  id="pin-confirm"
+                  type={showPinDigits ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={6}
+                  required
+                  value={confirmPin}
+                  onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Ketik ulang 6 angka PIN baru"
+                  style={{
+                    height: 46,
+                    borderRadius: 12,
+                    border: '2px solid var(--border-input)',
+                    padding: '0 12px',
+                    fontSize: '1rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.18em',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                  }}
+                />
+              </div>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  minHeight: 40,
+                  fontSize: '0.875rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={showPinDigits}
+                  onChange={(e) => setShowPinDigits(e.target.checked)}
+                  style={{ width: 20, height: 20 }}
+                />
+                <span>Tampilkan angka PIN</span>
+              </label>
+
+              {pinError && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    background: '#FEE2E2',
+                    border: '1.5px solid #DC2626',
+                    color: '#991B1B',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  {pinError}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetPinForm();
+                    setPinOpen(false);
+                  }}
+                  className="btn-secondary"
+                  style={{ flex: 1, minHeight: 48 }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={pinSaving}
+                  className="btn-primary"
+                  style={{ flex: 1.4, minHeight: 48 }}
+                >
+                  {pinSaving ? 'Menyimpan...' : 'Simpan PIN Baru'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
       {student && (
         <div className="card-surface" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -240,6 +518,8 @@ export function ProfileSettingsPage({
           )}
         </div>
       )}
+
+      <PWAInstallCard variant="settings" />
 
       <button
         type="button"

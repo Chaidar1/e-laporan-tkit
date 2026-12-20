@@ -308,6 +308,29 @@ export function formatMonthYearId(monthKey) {
   return `${months[m - 1]} ${y}`;
 }
 
+export function shiftMonthKey(monthKey, deltaMonths = 0) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(monthKey || ''));
+  const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1) : new Date();
+  const next = new Date(base.getFullYear(), base.getMonth() + deltaMonths, 1);
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function getMonthOptions(baseDateKey = toDateKey(new Date()), extraMonthKeys = []) {
+  const baseMonth = String(baseDateKey || toDateKey(new Date())).slice(0, 7);
+  const keys = new Set();
+  // Tampilkan 12 bulan terakhir secara default agar mudah dipilih
+  for (let i = 0; i < 12; i += 1) {
+    keys.add(shiftMonthKey(baseMonth, -i));
+  }
+  for (const raw of extraMonthKeys) {
+    const mk = String(raw || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(mk)) keys.add(mk);
+  }
+  return Array.from(keys)
+    .sort((a, b) => b.localeCompare(a))
+    .map((key) => ({ key, label: formatMonthYearId(key) }));
+}
+
 export function evaluateReportCompleteness({
   period, // 'daily' | 'weekly' | 'monthly' | 'semester'
   studentReports = {},

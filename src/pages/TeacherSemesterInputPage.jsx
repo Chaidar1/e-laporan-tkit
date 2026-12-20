@@ -31,8 +31,10 @@ export function TeacherSemesterInputPage({
   onBack,
   onSaveSemesterReport,
   onArchiveSemesterToDrive,
+  onToggleAttention,
 }) {
   const { settings, speak } = useUDL();
+  const [togglingAttention, setTogglingAttention] = useState(false);
   const [showPrintBlocked, setShowPrintBlocked] = useState(false);
   const [uploadingDrive, setUploadingDrive] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -181,6 +183,62 @@ export function TeacherSemesterInputPage({
               {student.name}
             </h1>
           </div>
+          {onToggleAttention && (
+            <button
+              type="button"
+              aria-pressed={Boolean(student.attention)}
+              aria-label={
+                student.attention
+                  ? `Hapus tanda perlu perhatian untuk ${student.name}`
+                  : `Tandai ${student.name} perlu perhatian`
+              }
+              title={student.attention ? 'Hapus tanda Perlu Perhatian' : 'Tandai Perlu Perhatian'}
+              disabled={togglingAttention}
+              onClick={async () => {
+                setTogglingAttention(true);
+                try {
+                  await onToggleAttention(student.id, !student.attention);
+                } finally {
+                  setTogglingAttention(false);
+                }
+              }}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                border:
+                  settings.theme === 'contrast'
+                    ? `2px solid ${student.attention ? '#FFFF00' : '#FFFFFF'}`
+                    : student.attention
+                    ? '2px solid #DC2626'
+                    : '2px solid var(--border-input)',
+                background:
+                  settings.theme === 'contrast'
+                    ? student.attention
+                      ? '#FFFF00'
+                      : '#000000'
+                    : student.attention
+                    ? '#FEE2E2'
+                    : 'var(--bg-card)',
+                color:
+                  settings.theme === 'contrast'
+                    ? student.attention
+                      ? '#000000'
+                      : '#FFFFFF'
+                    : student.attention
+                    ? '#B91C1C'
+                    : 'var(--text-muted)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: togglingAttention ? 'wait' : 'pointer',
+                opacity: togglingAttention ? 0.65 : 1,
+                flex: 'none',
+              }}
+            >
+              <AppIcon name="alert" size={20} strokeWidth={2.3} />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleTryPrint}

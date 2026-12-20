@@ -891,7 +891,9 @@ export function AdminDashboardPage({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label style={{ fontSize: '0.875rem', fontWeight: 800 }}>
-                {accountModal.mode === 'create' ? 'PIN 6 Angka' : 'PIN Baru 6 Angka (kosongkan jika tidak diubah)'}
+                {accountModal.mode === 'create'
+                  ? 'PIN 6 Angka'
+                  : 'Ubah / Reset PIN 6 Angka (kosongkan jika tidak diubah)'}
               </label>
               <input
                 required={accountModal.mode === 'create'}
@@ -899,7 +901,12 @@ export function AdminDashboardPage({
                 inputMode="numeric"
                 maxLength={6}
                 value={accountModal.data.pin}
-                onChange={(e) => setAccountModal((m) => ({ ...m, data: { ...m.data, pin: e.target.value } }))}
+                onChange={(e) =>
+                  setAccountModal((m) => ({
+                    ...m,
+                    data: { ...m.data, pin: e.target.value.replace(/\D/g, '').slice(0, 6) },
+                  }))
+                }
                 placeholder="6 angka, misal 123456"
                 style={{ height: 46, borderRadius: 12, border: '2px solid var(--border-input)', padding: '0 12px' }}
               />
@@ -979,7 +986,7 @@ export function AdminDashboardPage({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label style={{ fontSize: '0.875rem', fontWeight: 800 }}>
-                {studentModal.mode === 'create' ? 'PIN 6 Angka Wali' : 'Reset PIN 6 Angka (opsional)'}
+                {studentModal.mode === 'create' ? 'PIN 6 Angka Wali' : 'Ubah / Reset PIN 6 Angka (opsional)'}
               </label>
               <input
                 required={studentModal.mode === 'create'}
@@ -987,7 +994,12 @@ export function AdminDashboardPage({
                 inputMode="numeric"
                 maxLength={6}
                 value={studentModal.data.pin}
-                onChange={(e) => setStudentModal((m) => ({ ...m, data: { ...m.data, pin: e.target.value } }))}
+                onChange={(e) =>
+                  setStudentModal((m) => ({
+                    ...m,
+                    data: { ...m.data, pin: e.target.value.replace(/\D/g, '').slice(0, 6) },
+                  }))
+                }
                 placeholder="Kosongkan jika tidak ingin reset PIN"
                 style={{ height: 46, borderRadius: 12, border: '2px solid var(--border-input)', padding: '0 12px' }}
               />

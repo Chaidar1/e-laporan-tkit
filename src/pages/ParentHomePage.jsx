@@ -9,6 +9,11 @@ import {
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 import { useSpeechDictation } from '../hooks/useSpeechDictation';
+import {
+  AVATAR_COMPRESS_OPTS,
+  HABIT_PHOTO_COMPRESS_OPTS,
+  compressImageFile,
+} from '../utils/imageCompression';
 
 export function ParentHomePage({
   user,
@@ -29,6 +34,10 @@ export function ParentHomePage({
   const [editLevel, setEditLevel] = useState(0);
   const [editNote, setEditNote] = useState('');
   const [editPhoto, setEditPhoto] = useState('');
+  const [compressingPhoto, setCompressingPhoto] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [avatarError, setAvatarError] = useState('');
   const [saving, setSaving] = useState(false);
   const [simpleIndex, setSimpleIndex] = useState(0);
 
@@ -52,6 +61,8 @@ export function ParentHomePage({
   const openParentEditModal = (habit) => {
     const existing = getHabitSourceEntry(habitsData, habit.id, 'parent');
     dictation.clearError();
+    setPhotoStatus('');
+    setPhotoError('');
     setSelectedHabit(habit);
     setModalMode('edit_parent');
     setEditLevel(existing?.level || 0);
@@ -72,24 +83,36 @@ export function ParentHomePage({
     }
   };
 
-  const handlePhotoSelect = (e) => {
+  const handlePhotoSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setEditPhoto(String(reader.result || ''));
-    };
-    reader.readAsDataURL(file);
+    setCompressingPhoto(true);
+    setPhotoError('');
+    setPhotoStatus('');
+    try {
+      const result = await compressImageFile(file, HABIT_PHOTO_COMPRESS_OPTS);
+      setEditPhoto(result.dataUrl);
+      setPhotoStatus(`Foto dioptimalkan (${result.originalKB} KB → ${result.compressedKB} KB)`);
+    } catch (err) {
+      setPhotoError(err?.message || 'Gagal memproses foto. Coba pilih foto lain.');
+    } finally {
+      setCompressingPhoto(false);
+      e.target.value = '';
+    }
   };
 
-  const handleAvatarUpload = (e) => {
+  const handleAvatarUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      onUploadStudentPhoto(student.id, String(reader.result || ''));
-    };
-    reader.readAsDataURL(file);
+    setAvatarError('');
+    try {
+      const result = await compressImageFile(file, AVATAR_COMPRESS_OPTS);
+      await onUploadStudentPhoto(student.id, result.dataUrl);
+    } catch (err) {
+      setAvatarError(err?.message || 'Gagal mengunggah foto profil anak.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleSaveModal = async () => {
@@ -160,6 +183,22 @@ export function ParentHomePage({
           gap: 10,
         }}
       >
+        {avatarError && (
+          <div
+            role="alert"
+            style={{
+              padding: '6px 10px',
+              borderRadius: 10,
+              background: '#FEE2E2',
+              border: '1.5px solid #DC2626',
+              color: '#991B1B',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+            }}
+          >
+            {avatarError}
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <label
             title="Ubah foto anak"
@@ -790,10 +829,16 @@ export function ParentHomePage({
                   <AppIcon name={dictation.listening ? 'stop' : 'mic'} size={18} />
                   <span>{dictation.listening ? 'Stop' : t.speakBtn}</span>
                 </button>
-                <label className="btn-pill-outline" style={{ flex: 1 }}>
+                <label className="btn-pill-outline" style={{ flex: 1, opacity: compressingPhoto ? 0.65 : 1 }}>
                   <AppIcon name="camera" size={18} />
-                  <span>{t.photoBtn}</span>
-                  <input type="file" accept="image/*" onChange={handlePhotoSelect} style={{ display: 'none' }} />
+                  <span>{compressingPhoto ? 'Memproses...' : t.photoBtn}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={compressingPhoto}
+                    onChange={handlePhotoSelect}
+                    style={{ display: 'none' }}
+                  />
                 </label>
                 <button
                   type="button"
@@ -805,7 +850,7 @@ export function ParentHomePage({
                   <span>{t.praiseBtn}</span>
                 </button>
               </div>
-              {dictation.error && (
+              {(dictation.error || photoError) && (
                 <div
                   role="alert"
                   style={{
@@ -818,7 +863,12 @@ export function ParentHomePage({
                     fontWeight: 700,
                   }}
                 >
-                  {dictation.error}
+                  {photoError || dictation.error}
+                </div>
+              )}
+              {photoStatus && editPhoto && (
+                <div role="status" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#065F46' }}>
+                  {photoStatus}
                 </div>
               )}
               {editPhoto && (
@@ -828,7 +878,14 @@ export function ParentHomePage({
                     alt="Lampiran kebiasaan"
                     style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 12 }}
                   />
-                  <button type="button" onClick={() => setEditPhoto('')} className="btn-pill-outline">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditPhoto('');
+                      setPhotoStatus('');
+                    }}
+                    className="btn-pill-outline"
+                  >
                     Hapus foto
                   </button>
                 </div>

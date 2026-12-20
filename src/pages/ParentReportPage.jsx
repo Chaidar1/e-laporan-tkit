@@ -7,10 +7,12 @@ import {
   formatMonthYearId,
   formatShortDateId,
   getHabitSourceEntry,
+  getMonthOptions,
   getSemesterInfo,
   getSemesterKeyFromDate,
   getSemesterOptions,
   resolveSigningTeacherName,
+  shiftMonthKey,
   getWeekDates,
   toDateKey,
 } from '../data/habits';
@@ -45,6 +47,9 @@ export function ParentReportPage({
   const [period, setPeriod] = useState('weekly'); // 'daily' | 'weekly' | 'monthly' | 'semester'
   const [reportSource, setReportSource] = useState('teacher'); // 'teacher' | 'parent'
   const [selectedDay, setSelectedDay] = useState(dateKey);
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    String(dateKey || toDateKey(new Date())).slice(0, 7)
+  );
   const [semesterKey, setSemesterKey] = useState(() => getSemesterKeyFromDate(dateKey));
   const [showSemesterEditor, setShowSemesterEditor] = useState(false);
   const [showPrintBlocked, setShowPrintBlocked] = useState(false);
@@ -102,8 +107,41 @@ export function ParentReportPage({
     [studentReports, semesterKey, activeEditorSource]
   );
   const todayKey = toDateKey(new Date());
+  const currentMonthKey = todayKey.slice(0, 7);
   const weekDays = useMemo(() => getWeekDates(dateKey), [dateKey]);
-  const monthKey = useMemo(() => String(selectedDay || dateKey).slice(0, 7), [selectedDay, dateKey]);
+  const monthKey = selectedMonth || String(dateKey || todayKey).slice(0, 7);
+
+  const monthDataCounts = useMemo(() => {
+    const counts = {};
+    for (const [dk, rep] of Object.entries(studentReports)) {
+      const mk = String(dk).slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(mk)) continue;
+      const hasTeacher = HABITS.some((h) => (getHabitSourceEntry(rep?.habits, h.id, 'teacher')?.level || 0) > 0);
+      const hasParent = HABITS.some((h) => (getHabitSourceEntry(rep?.habits, h.id, 'parent')?.level || 0) > 0);
+      if (!hasTeacher && !hasParent) continue;
+      if (!counts[mk]) counts[mk] = { totalDays: 0, teacherDays: 0, parentDays: 0 };
+      counts[mk].totalDays += 1;
+      if (hasTeacher) counts[mk].teacherDays += 1;
+      if (hasParent) counts[mk].parentDays += 1;
+    }
+    return counts;
+  }, [studentReports]);
+
+  const monthOptions = useMemo(
+    () =>
+      getMonthOptions(dateKey, [
+        ...Object.keys(studentReports),
+        monthKey,
+        currentMonthKey,
+      ]),
+    [dateKey, studentReports, monthKey, currentMonthKey]
+  );
+
+  const activeMonthCounts = monthDataCounts[monthKey] || {
+    totalDays: 0,
+    teacherDays: 0,
+    parentDays: 0,
+  };
   const teacherSignName = useMemo(
     () =>
       resolveSigningTeacherName({
@@ -149,18 +187,39 @@ export function ParentReportPage({
     return { note: '', by: '' };
   }, [studentReports, dateKey]);
 
+  const monthlyNoteEntry = useMemo(() => {
+    const sortedKeys = Object.keys(studentReports)
+      .filter((dk) => dk.startsWith(`${monthKey}-`))
+      .sort()
+      .reverse();
+    for (const dk of sortedKeys) {
+      const rep = studentReports[dk];
+      if (typeof rep?.teacherNote === 'string' && rep.teacherNote.trim()) {
+        return { note: rep.teacherNote, by: rep.teacherNoteBy || '' };
+      }
+    }
+    return { note: '', by: '' };
+  }, [studentReports, monthKey]);
+
   const dailyEntry = studentReports[selectedDay] || { habits: {}, teacherNote: '', teacherNoteBy: '' };
 
   // Untuk tab Harian: ikuti tanggal yang sedang dipilih (selectedDay).
-  // Untuk tab Pekanan & Bulanan: ambil catatan terbaru dari guru.
+  // Untuk tab Bulanan: ikuti catatan terbaru di bulan yang dipilih (monthKey).
+  // Untuk tab Pekanan: ambil catatan terbaru dari guru.
   const activeNoteText =
     period === 'daily'
       ? (dailyEntry.teacherNote || '').trim()
+      : period === 'monthly'
+      ? (monthlyNoteEntry.note || '').trim()
       : (latestNoteEntry.note || '').trim();
   const activeNoteAuthor =
     period === 'daily'
       ? activeNoteText && dailyEntry.teacherNoteBy
         ? dailyEntry.teacherNoteBy
+        : effectiveTeacherLabel
+      : period === 'monthly'
+      ? activeNoteText && monthlyNoteEntry.by
+        ? monthlyNoteEntry.by
         : effectiveTeacherLabel
       : activeNoteText && latestNoteEntry.by
       ? latestNoteEntry.by
@@ -169,6 +228,8 @@ export function ParentReportPage({
     activeNoteText ||
     (period === 'daily'
       ? 'Belum ada catatan dari guru untuk tanggal ini.'
+      : period === 'monthly'
+      ? `Belum ada catatan dari guru untuk bulan ${formatMonthYearId(monthKey)}.`
       : 'Belum ada catatan dari guru untuk saat ini.');
 
   const semTeacherNoteText = (semesterEntry.teacherNote || '').trim();
@@ -823,28 +884,158 @@ export function ParentReportPage({
       )}
 
       {period === 'monthly' && (
-        <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-            Ringkasan progresi kebiasaan bulan {formatMonthYearId(monthKey)} ({reportSource === 'teacher' ? 'Dari Sekolah' : 'Catatan Rumah'}) — tanpa peringkat, apresiatif.
-          </div>
-          {monthlyStats.map(({ habit: h, count, bsbCount, pct }) => (
-            <div key={h.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.875rem', fontWeight: 800 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ width: 28, height: 28, borderRadius: 14, background: h.bg, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <AppIcon name={h.icon} size={16} color={h.fg} />
-                  </span>
-                  {settings.language === 'su' ? h.nameSu : h.name}
-                </span>
-                <span style={{ color: 'var(--primary-link)' }}>
-                  {count > 0 ? `${bsbCount} dari ${count} hari konsisten` : 'Belum diisi'}
-                </span>
-              </div>
-              <div style={{ height: 10, borderRadius: 5, background: 'var(--bg-subtle)', overflow: 'hidden' }}>
-                <div style={{ width: `${pct}%`, height: '100%', background: h.fg, borderRadius: 5 }} />
-              </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="card-surface no-print" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <label
+                htmlFor="report-month-select"
+                style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-deep)' }}
+              >
+                Pilih Bulan Laporan
+              </label>
+              {monthKey !== currentMonthKey && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMonth(currentMonthKey)}
+                  style={{
+                    minHeight: 32,
+                    padding: '0 10px',
+                    borderRadius: 999,
+                    border: '1.5px solid var(--primary)',
+                    background: 'var(--bg-mint)',
+                    color: 'var(--primary-deep)',
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Bulan Ini
+                </button>
+              )}
             </div>
-          ))}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                aria-label="Bulan sebelumnya"
+                title="Bulan sebelumnya"
+                onClick={() => setSelectedMonth((prev) => shiftMonthKey(prev || currentMonthKey, -1))}
+                style={{
+                  width: 44,
+                  height: 46,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  background: 'var(--bg-card)',
+                  color: 'var(--primary-deep)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flex: 'none',
+                }}
+              >
+                <AppIcon name="back" size={20} strokeWidth={2.5} />
+              </button>
+
+              <select
+                id="report-month-select"
+                value={monthKey}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  height: 46,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  padding: '0 12px',
+                  fontSize: '0.9375rem',
+                  fontWeight: 800,
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                }}
+              >
+                {monthOptions.map((opt) => {
+                  const info = monthDataCounts[opt.key];
+                  return (
+                    <option key={opt.key} value={opt.key}>
+                      {info?.totalDays
+                        ? `${opt.label} (${info.totalDays} hari tercatat)`
+                        : opt.label}
+                    </option>
+                  );
+                })}
+              </select>
+
+              <button
+                type="button"
+                aria-label="Bulan berikutnya"
+                title="Bulan berikutnya"
+                onClick={() => setSelectedMonth((prev) => shiftMonthKey(prev || currentMonthKey, 1))}
+                style={{
+                  width: 44,
+                  height: 46,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  background: 'var(--bg-card)',
+                  color: 'var(--primary-deep)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flex: 'none',
+                }}
+              >
+                <AppIcon name="chevronRight" size={20} strokeWidth={2.5} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: '0.75rem', fontWeight: 800 }}>
+              <span
+                style={{
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  background: 'var(--bg-mint)',
+                  color: 'var(--primary-deep)',
+                }}
+              >
+                Sekolah: {activeMonthCounts.teacherDays} hari
+              </span>
+              <span
+                style={{
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  background: 'var(--bg-amber)',
+                  color: 'var(--text-amber)',
+                }}
+              >
+                Rumah: {activeMonthCounts.parentDays} hari
+              </span>
+            </div>
+          </div>
+
+          <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              Ringkasan progresi kebiasaan bulan {formatMonthYearId(monthKey)} ({reportSource === 'teacher' ? 'Dari Sekolah' : 'Catatan Rumah'}) — tanpa peringkat, apresiatif.
+            </div>
+            {monthlyStats.map(({ habit: h, count, bsbCount, pct }) => (
+              <div key={h.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.875rem', fontWeight: 800 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ width: 28, height: 28, borderRadius: 14, background: h.bg, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <AppIcon name={h.icon} size={16} color={h.fg} />
+                    </span>
+                    {settings.language === 'su' ? h.nameSu : h.name}
+                  </span>
+                  <span style={{ color: 'var(--primary-link)' }}>
+                    {count > 0 ? `${bsbCount} dari ${count} hari konsisten` : 'Belum diisi'}
+                  </span>
+                </div>
+                <div style={{ height: 10, borderRadius: 5, background: 'var(--bg-subtle)', overflow: 'hidden' }}>
+                  <div style={{ width: `${pct}%`, height: '100%', background: h.fg, borderRadius: 5 }} />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

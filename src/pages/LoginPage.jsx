@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import logoImg from '../assets/logo.png';
 import { HABITS } from '../data/habits';
 import { AppIcon } from '../components/Icons';
+import { PWAInstallCard } from '../components/PWAInstallCard';
 import { useUDL } from '../context/UDLContext';
 
 export function LoginPage({ onLogin, onOpenUDL }) {
@@ -396,6 +397,8 @@ export function LoginPage({ onLogin, onOpenUDL }) {
           </div>
         )}
       </form>
+
+      <PWAInstallCard variant="login" />
     </div>
   );
 }

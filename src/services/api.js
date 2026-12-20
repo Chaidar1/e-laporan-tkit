@@ -99,6 +99,8 @@ async function request(path, options = {}, token = '') {
 export const api = {
   login: (payload) => request('/api/login', { method: 'POST', body: JSON.stringify(payload) }),
   logout: (token) => request('/api/logout', { method: 'POST', body: '{}' }, token),
+  changePin: (token, payload) =>
+    request('/api/account/change-pin', { method: 'POST', body: JSON.stringify(payload) }, token),
   bootstrap: (token) => request('/api/bootstrap', { method: 'GET' }, token),
   saveReport: (token, payload) =>
     request('/api/reports', { method: 'POST', body: JSON.stringify(payload) }, token),

@@ -19,6 +19,7 @@ export function TeacherDailyInputPage({
   onBack,
   onSaveHabit,
   onToggleAttention,
+  onEnsureDayPhotos,
   isOnline,
 }) {
   const { settings, speak, t } = useUDL();
@@ -39,6 +40,7 @@ export function TeacherDailyInputPage({
   const [level, setLevel] = useState(currentEntry.level || 0);
   const [note, setNote] = useState(currentEntry.note || '');
   const [photo, setPhoto] = useState(currentEntry.photo || '');
+  const [photoTouched, setPhotoTouched] = useState(false);
   const [compressingPhoto, setCompressingPhoto] = useState(false);
   const [photoStatus, setPhotoStatus] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -46,29 +48,49 @@ export function TeacherDailyInputPage({
   const [showPraise, setShowPraise] = useState(false);
   const [saveState, setSaveState] = useState('saved'); // 'saved' | 'saving'
 
+  // Muat foto harian on-demand jika bootstrap dimuat ringkas tanpa blob foto
+  useEffect(() => {
+    onEnsureDayPhotos?.(student.id, dateKey);
+  }, [student.id, dateKey, onEnsureDayPhotos]);
+
   useEffect(() => {
     const e = getHabitSourceEntry(dayData.habits, habit.id, 'teacher') || {};
     setLevel(e.level || 0);
     setNote(e.note || '');
     setPhoto(e.photo || '');
+    setPhotoTouched(false);
     setPhotoStatus('');
     setPhotoError('');
     setShowPraise(false);
   }, [stepIdx, habit.id, student.id, dateKey]);
 
+  // Sinkronkan foto yang baru datang dari lazy-load bila pengguna belum mengubah/menghapus foto
+  useEffect(() => {
+    if (!photoTouched && currentEntry.photo && !photo) {
+      setPhoto(currentEntry.photo);
+    }
+  }, [currentEntry.photo, photo, photoTouched]);
+
   const firstName = student.name.split(' ')[0];
   const habitName = settings.language === 'su' ? habit.nameSu : habit.name;
   const questionText = settings.language === 'su' ? habit.questionSu(firstName) : habit.question(firstName);
 
-  const persistCurrent = async (nextLvl = level, nextNote = note, nextPhoto = photo, nextGen = generalNote) => {
+  const persistCurrent = async (
+    nextLvl = level,
+    nextNote = note,
+    nextPhoto = photo,
+    nextGen = generalNote,
+    explicitPhotoChange = false
+  ) => {
     setSaveState('saving');
+    const shouldOmitPhoto = !explicitPhotoChange && !photoTouched && currentEntry.hasPhoto && !nextPhoto;
     await onSaveHabit({
       studentId: student.id,
       date: dateKey,
       habitId: habit.id,
       level: nextLvl,
       note: nextNote,
-      photo: nextPhoto,
+      ...(shouldOmitPhoto ? {} : { photo: nextPhoto }),
       teacherNote: nextGen,
       filledBy: user.name,
     });
@@ -96,9 +118,10 @@ export function TeacherDailyInputPage({
     setPhotoStatus('');
     try {
       const result = await compressImageFile(file, HABIT_PHOTO_COMPRESS_OPTS);
+      setPhotoTouched(true);
       setPhoto(result.dataUrl);
       setPhotoStatus(`Foto dioptimalkan (${result.originalKB} KB → ${result.compressedKB} KB)`);
-      await persistCurrent(level, note, result.dataUrl, generalNote);
+      await persistCurrent(level, note, result.dataUrl, generalNote, true);
     } catch (err) {
       setPhotoError(err?.message || 'Gagal memproses foto. Coba pilih foto lain.');
     } finally {
@@ -566,8 +589,9 @@ export function TeacherDailyInputPage({
             <button
               type="button"
               onClick={async () => {
+                setPhotoTouched(true);
                 setPhoto('');
-                await persistCurrent(level, note, '', generalNote);
+                await persistCurrent(level, note, '', generalNote, true);
               }}
               className="btn-pill-outline"
             >

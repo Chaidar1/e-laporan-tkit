@@ -102,8 +102,20 @@ export const api = {
   changePin: (token, payload) =>
     request('/api/account/change-pin', { method: 'POST', body: JSON.stringify(payload) }, token),
   bootstrap: (token) => request('/api/bootstrap', { method: 'GET' }, token),
+  getDayReport: (token, studentId, date) =>
+    request(
+      `/api/reports/day?studentId=${encodeURIComponent(studentId)}&date=${encodeURIComponent(date)}`,
+      { method: 'GET' },
+      token
+    ),
   saveReport: (token, payload) =>
     request('/api/reports', { method: 'POST', body: JSON.stringify(payload) }, token),
+  getSemesterDetail: (token, studentId, semesterKey) =>
+    request(
+      `/api/semester-reports/detail?studentId=${encodeURIComponent(studentId)}&semesterKey=${encodeURIComponent(semesterKey)}`,
+      { method: 'GET' },
+      token
+    ),
   saveSemesterReport: (token, payload) =>
     request('/api/semester-reports', { method: 'POST', body: JSON.stringify(payload) }, token),
   uploadSemesterPdfToDrive: (token, payload) =>

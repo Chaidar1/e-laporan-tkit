@@ -42,6 +42,8 @@ export function ParentReportPage({
   onSaveSemesterReport,
   onArchiveSemesterToDrive = null,
   onOpenInAppMessage = null,
+  onEnsureDayPhotos = null,
+  onEnsureSemesterDetail = null,
 }) {
   const { settings, speak, t } = useUDL();
   const isStaff = viewerRole === 'teacher' || viewerRole === 'principal';
@@ -315,6 +317,16 @@ export function ParentReportPage({
     setTeacherOnlyPrintMode(false);
   }, [student?.id, period, selectedDay, monthKey, semesterKey]);
 
+  // Muat foto harian / foto dokumentasi semester on-demand untuk Guru & Kepala Sekolah
+  useEffect(() => {
+    if (!isStaff || !student?.id) return;
+    if (period === 'daily' && selectedDay) {
+      onEnsureDayPhotos?.(student.id, selectedDay);
+    } else if (period === 'semester' && semesterKey) {
+      onEnsureSemesterDetail?.(student.id, semesterKey);
+    }
+  }, [isStaff, student?.id, period, selectedDay, semesterKey, onEnsureDayPhotos, onEnsureSemesterDetail]);
+
   useEffect(() => {
     const onAfterPrint = () => setTeacherOnlyPrintMode(false);
     window.addEventListener('afterprint', onAfterPrint);
@@ -347,11 +359,16 @@ export function ParentReportPage({
     setDownloadingPdf(true);
     setDriveError('');
     try {
+      let latestEntry = semesterEntry;
+      if (isStaff && !semesterEntry?.photosLoaded && onEnsureSemesterDetail) {
+        const fetched = await onEnsureSemesterDetail(student.id, semesterKey);
+        if (fetched) latestEntry = fetched;
+      }
       const pdf = await generateSemesterPdf({
         school,
         student,
         semesterKey,
-        semesterEntry,
+        semesterEntry: latestEntry,
         principalName,
         teacherSignName,
         publishedDate: todayKey,

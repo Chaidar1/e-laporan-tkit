@@ -56,6 +56,7 @@ export function SemesterRecapEditor({
     const list = source === 'teacher' ? semesterEntry?.teacherPhotos : semesterEntry?.parentPhotos;
     return Array.isArray(list) ? list.slice(0, maxPhotos) : [];
   });
+  const [photosTouched, setPhotosTouched] = useState(false);
   const [compressingPhoto, setCompressingPhoto] = useState(false);
   const [photoStatus, setPhotoStatus] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -103,6 +104,7 @@ export function SemesterRecapEditor({
     );
     const list = source === 'teacher' ? semesterEntry?.teacherPhotos : semesterEntry?.parentPhotos;
     setPhotos(Array.isArray(list) ? list.slice(0, maxPhotos) : []);
+    setPhotosTouched(false);
     setPhotoStatus('');
     setPhotoError('');
     setShowDailyPhotoPicker(false);
@@ -114,6 +116,15 @@ export function SemesterRecapEditor({
     setExpandedNotes(exp);
     setAutoFillInfo('');
   }, [student?.id, semesterKey, source, semesterEntry?.updatedAt]);
+
+  // Sinkronkan foto dokumentasi ketika lazy-load selesai tanpa mengganggu draft kebiasaan/catatan
+  useEffect(() => {
+    if (photosTouched || !semesterEntry?.photosLoaded) return;
+    const list = source === 'teacher' ? semesterEntry?.teacherPhotos : semesterEntry?.parentPhotos;
+    if (Array.isArray(list)) {
+      setPhotos(list.slice(0, maxPhotos));
+    }
+  }, [semesterEntry?.photosLoaded, semesterEntry?.teacherPhotos, semesterEntry?.parentPhotos, source, maxPhotos, photosTouched]);
 
   const handleUploadPhotos = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -139,6 +150,7 @@ export function SemesterRecapEditor({
           caption: '',
         });
       }
+      setPhotosTouched(true);
       setPhotos((prev) => [...prev, ...added].slice(0, maxPhotos));
       setPhotoStatus(
         `${added.length} foto ditambahkan & dioptimalkan otomatis.` +
@@ -167,6 +179,7 @@ export function SemesterRecapEditor({
         const compressed = await compressImageFile(file, SEMESTER_DOC_PHOTO_OPTS);
         finalDataUrl = compressed.dataUrl;
       }
+      setPhotosTouched(true);
       setPhotos((prev) => {
         if (prev.length >= maxPhotos) return prev;
         return [
@@ -227,20 +240,25 @@ export function SemesterRecapEditor({
         semesterKey,
         habits: habitsPayload,
       };
+      const shouldSendPhotos = semesterEntry?.photosLoaded !== false || photosTouched;
       if (source === 'teacher') {
         payload.teacherNote = overallNote.trim();
-        payload.teacherPhotos = photos.map((p) => ({
-          id: p.id,
-          dataUrl: p.dataUrl,
-          caption: (p.caption || '').trim().slice(0, 140),
-        }));
+        if (shouldSendPhotos) {
+          payload.teacherPhotos = photos.map((p) => ({
+            id: p.id,
+            dataUrl: p.dataUrl,
+            caption: (p.caption || '').trim().slice(0, 140),
+          }));
+        }
       } else {
         payload.parentNote = overallNote.trim();
-        payload.parentPhotos = photos.map((p) => ({
-          id: p.id,
-          dataUrl: p.dataUrl,
-          caption: (p.caption || '').trim().slice(0, 140),
-        }));
+        if (shouldSendPhotos) {
+          payload.parentPhotos = photos.map((p) => ({
+            id: p.id,
+            dataUrl: p.dataUrl,
+            caption: (p.caption || '').trim().slice(0, 140),
+          }));
+        }
       }
       await onSave(payload);
     } finally {
@@ -789,11 +807,12 @@ export function SemesterRecapEditor({
                     type="text"
                     maxLength={140}
                     value={p.caption || ''}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setPhotosTouched(true);
                       setPhotos((prev) =>
                         prev.map((item, i) => (i === idx ? { ...item, caption: e.target.value } : item))
-                      )
-                    }
+                      );
+                    }}
                     placeholder="Keterangan singkat (mis. Shalat Dhuha berjamaah)"
                     aria-label={`Keterangan foto ${idx + 1}`}
                     style={{
@@ -812,7 +831,10 @@ export function SemesterRecapEditor({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                      onClick={() => {
+                        setPhotosTouched(true);
+                        setPhotos((prev) => prev.filter((_, i) => i !== idx));
+                      }}
                       className="btn-pill-outline"
                       style={{
                         minHeight: 34,

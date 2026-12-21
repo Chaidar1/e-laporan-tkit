@@ -137,6 +137,9 @@ export function App() {
 
   const toastTimer = useRef(null);
   const mutationVersionRef = useRef(0);
+  const inflightDayPhotoRef = useRef(new Map());
+  const inflightSemDetailRef = useRef(new Map());
+  const loadedSemDetailKeysRef = useRef(new Set());
   const showToast = useCallback((message) => {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -358,6 +361,7 @@ export function App() {
     setSemesterStudentId(null);
     setReportStudentId(null);
     setMessageStudentId(null);
+    loadedSemDetailKeysRef.current.clear();
     setBoot(EMPTY_DATA);
     setSession(result);
   };
@@ -373,6 +377,7 @@ export function App() {
     }
     saveSession(null);
     setOfflineQueue([]);
+    loadedSemDetailKeysRef.current.clear();
     setSession(null);
     setBoot(EMPTY_DATA);
     setInputStudentId(null);
@@ -604,6 +609,131 @@ export function App() {
     setActiveTab('messages');
   }, []);
 
+  const handleEnsureDayPhotos = useCallback(
+    async (studentId, targetDate) => {
+      if (!session?.token || !studentId || !targetDate) return null;
+      if (session?.user?.role === 'parent' || session?.user?.role === 'admin') return null;
+
+      const existing = boot.reports[studentId]?.[targetDate];
+      if (existing?.photosLoaded) return existing;
+      const anyHasPhoto = existing?.habits
+        ? Object.values(existing.habits).some(
+            (h) =>
+              (h?.teacher?.hasPhoto && !h?.teacher?.photo) ||
+              (h?.parent?.hasPhoto && !h?.parent?.photo)
+          )
+        : false;
+      if (!anyHasPhoto) return existing || null;
+
+      const key = `${studentId}|${targetDate}`;
+      if (inflightDayPhotoRef.current.has(key)) {
+        return inflightDayPhotoRef.current.get(key);
+      }
+
+      const promise = api
+        .getDayReport(session.token, studentId, targetDate)
+        .then((res) => {
+          if (res?.dayEntry) {
+            setBoot((prev) => ({
+              ...prev,
+              reports: {
+                ...prev.reports,
+                [studentId]: {
+                  ...(prev.reports[studentId] || {}),
+                  [targetDate]: res.dayEntry,
+                },
+              },
+            }));
+            return res.dayEntry;
+          }
+          return null;
+        })
+        .catch((err) => {
+          if (err?.status === 401) expireSession();
+          return null;
+        })
+        .finally(() => {
+          inflightDayPhotoRef.current.delete(key);
+        });
+
+      inflightDayPhotoRef.current.set(key, promise);
+      return promise;
+    },
+    [session?.token, session?.user?.role, boot.reports, expireSession]
+  );
+
+  const handleEnsureSemesterDetail = useCallback(
+    async (studentId, targetSemKey, { force = false } = {}) => {
+      if (!session?.token || !studentId || !targetSemKey) return null;
+      if (session?.user?.role === 'parent' || session?.user?.role === 'admin') {
+        return boot.semesterReports[studentId]?.[targetSemKey] || null;
+      }
+
+      const key = `${studentId}|${targetSemKey}`;
+      const existing = boot.semesterReports[studentId]?.[targetSemKey];
+      if (!force && existing?.photosLoaded && loadedSemDetailKeysRef.current.has(key)) {
+        return existing;
+      }
+      if (inflightSemDetailRef.current.has(key)) {
+        return inflightSemDetailRef.current.get(key);
+      }
+
+      const promise = api
+        .getSemesterDetail(session.token, studentId, targetSemKey)
+        .then((res) => {
+          loadedSemDetailKeysRef.current.add(key);
+          setBoot((prev) => {
+            const nextSem = res?.semesterEntry
+              ? {
+                  ...prev.semesterReports,
+                  [studentId]: {
+                    ...(prev.semesterReports[studentId] || {}),
+                    [targetSemKey]: res.semesterEntry,
+                  },
+                }
+              : prev.semesterReports;
+
+            let nextReports = prev.reports;
+            if (Array.isArray(res?.dailyPhotos) && res.dailyPhotos.length > 0) {
+              const stuRep = { ...(prev.reports[studentId] || {}) };
+              for (const dp of res.dailyPhotos) {
+                const dayObj = stuRep[dp.dateKey]
+                  ? { ...stuRep[dp.dateKey], habits: { ...(stuRep[dp.dateKey].habits || {}) } }
+                  : { habits: {}, teacherNote: '', teacherNoteBy: '', updatedAt: new Date().toISOString() };
+                const prevHabit = dayObj.habits[dp.habitId] || { parent: null, teacher: null, level: 0 };
+                const prevSrc = prevHabit[dp.source] || { level: 0, note: '', filledBy: '' };
+                dayObj.habits[dp.habitId] = {
+                  ...prevHabit,
+                  [dp.source]: {
+                    ...prevSrc,
+                    note: prevSrc.note || dp.note || '',
+                    photo: dp.photo,
+                    hasPhoto: true,
+                  },
+                };
+                stuRep[dp.dateKey] = dayObj;
+              }
+              nextReports = { ...prev.reports, [studentId]: stuRep };
+            }
+
+            return { ...prev, semesterReports: nextSem, reports: nextReports };
+          });
+          return res?.semesterEntry || null;
+        })
+        .catch((err) => {
+          if (err?.status === 401) expireSession();
+          return null;
+        })
+        .finally(() => {
+          inflightSemDetailRef.current.delete(key);
+        });
+
+      inflightSemDetailRef.current.set(key, promise);
+      return promise;
+    },
+    [session?.token, session?.user?.role, boot.semesterReports, expireSession]
+  );
+
   const handleArchiveSemesterToDrive = async ({
     student,
     semesterKey: targetSemKey,
@@ -612,7 +742,7 @@ export function App() {
   }) => {
     if (!session?.token || !student) return { ok: false, error: 'Sesi atau data anak tidak valid.' };
     try {
-      const semEntry = boot.semesterReports[student.id]?.[targetSemKey] || {
+      let semEntry = boot.semesterReports[student.id]?.[targetSemKey] || {
         habits: {},
         teacherNote: '',
         teacherNoteBy: '',
@@ -620,6 +750,13 @@ export function App() {
         teacherPhotos: [],
         parentPhotos: [],
       };
+      if (
+        !semEntry.photosLoaded &&
+        ((semEntry.teacherPhotoCount || 0) > 0 || (semEntry.parentPhotoCount || 0) > 0)
+      ) {
+        const detailed = await handleEnsureSemesterDetail(student.id, targetSemKey);
+        if (detailed) semEntry = detailed;
+      }
       const publishedDate = toDateKey(new Date());
       const teacherSignName = resolveSigningTeacherName({
         period: 'semester',
@@ -886,6 +1023,7 @@ export function App() {
           onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
           onToggleAttention={handleToggleStudentAttention}
           onOpenInAppMessage={handleOpenInAppMessage}
+          onEnsureSemesterDetail={handleEnsureSemesterDetail}
         />
       ) : (
         <div className="scroll-content">
@@ -908,6 +1046,7 @@ export function App() {
           onBack={() => setInputStudentId(null)}
           onSaveHabit={handleSaveHabit}
           onToggleAttention={handleToggleStudentAttention}
+          onEnsureDayPhotos={handleEnsureDayPhotos}
           isOnline={online}
         />
       ) : (
@@ -1040,6 +1179,8 @@ export function App() {
             onSaveSemesterReport={handleSaveSemesterReport}
             onArchiveSemesterToDrive={handleArchiveSemesterToDrive}
             onOpenInAppMessage={handleOpenInAppMessage}
+            onEnsureDayPhotos={handleEnsureDayPhotos}
+            onEnsureSemesterDetail={handleEnsureSemesterDetail}
           />
         );
       } else if (activeTab === 'messages') {

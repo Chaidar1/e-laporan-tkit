@@ -508,6 +508,7 @@ async function getDayEntry(client, studentId, dateKey) {
       level: Number(row.level),
       note: row.note || '',
       photo: row.photo || '',
+      hasPhoto: Boolean(row.photo),
       filledBy: row.filled_by || '',
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : new Date(row.updated_at).toISOString(),
     };
@@ -520,6 +521,7 @@ async function getDayEntry(client, studentId, dateKey) {
     habits,
     teacherNote: day.teacher_note || '',
     teacherNoteBy: day.teacher_note_by || '',
+    photosLoaded: true,
     updatedAt: day.updated_at instanceof Date ? day.updated_at.toISOString() : new Date(day.updated_at).toISOString(),
   };
 }
@@ -529,7 +531,9 @@ async function buildReports(studentIds, { includePhotos = true } = {}) {
   for (const sid of studentIds) reports[sid] = {};
   if (studentIds.length === 0) return reports;
 
-  const photoSelect = includePhotos ? 'rh.photo,' : "'' AS photo,";
+  const photoSelect = includePhotos
+    ? "rh.photo, COALESCE(rh.photo <> '', FALSE) AS has_photo,"
+    : "'' AS photo, COALESCE(rh.photo <> '', FALSE) AS has_photo,";
   const { rows } = await query(
     `SELECT dr.student_id,
             to_char(dr.date, 'YYYY-MM-DD') AS date_key,
@@ -558,6 +562,7 @@ async function buildReports(studentIds, { includePhotos = true } = {}) {
         habits: {},
         teacherNote: row.teacher_note || '',
         teacherNoteBy: row.teacher_note_by || '',
+        photosLoaded: includePhotos,
         updatedAt:
           row.day_updated_at instanceof Date
             ? row.day_updated_at.toISOString()
@@ -574,6 +579,7 @@ async function buildReports(studentIds, { includePhotos = true } = {}) {
         level: Number(row.level),
         note: row.note || '',
         photo: row.photo || '',
+        hasPhoto: Boolean(row.has_photo),
         filledBy: row.filled_by || '',
         updatedAt:
           row.habit_updated_at instanceof Date
@@ -687,10 +693,20 @@ function validateSemesterPhotosInput(raw, label, maxCount = MAX_TEACHER_SEMESTER
   return out;
 }
 
-async function buildSemesterReports(studentIds) {
+async function buildSemesterReports(studentIds, { includePhotos = true } = {}) {
   const reports = {};
   for (const sid of studentIds) reports[sid] = {};
   if (studentIds.length === 0) return reports;
+
+  const photosSelect = includePhotos
+    ? `sr.teacher_photos,
+       sr.parent_photos,
+       jsonb_array_length(COALESCE(sr.teacher_photos, '[]'::jsonb))::int AS teacher_photo_count,
+       jsonb_array_length(COALESCE(sr.parent_photos, '[]'::jsonb))::int AS parent_photo_count,`
+    : `'[]'::jsonb AS teacher_photos,
+       '[]'::jsonb AS parent_photos,
+       jsonb_array_length(COALESCE(sr.teacher_photos, '[]'::jsonb))::int AS teacher_photo_count,
+       jsonb_array_length(COALESCE(sr.parent_photos, '[]'::jsonb))::int AS parent_photo_count,`;
 
   const { rows } = await query(
     `SELECT sr.student_id,
@@ -698,8 +714,7 @@ async function buildSemesterReports(studentIds) {
             sr.teacher_note,
             sr.teacher_note_by,
             sr.parent_note,
-            sr.teacher_photos,
-            sr.parent_photos,
+            ${photosSelect}
             sr.drive_file_id,
             sr.drive_file_url,
             sr.drive_file_name,
@@ -723,13 +738,22 @@ async function buildSemesterReports(studentIds) {
   for (const row of rows) {
     if (!reports[row.student_id]) reports[row.student_id] = {};
     if (!reports[row.student_id][row.semester_key]) {
+      const tPhotos = includePhotos
+        ? parseStoredSemesterPhotos(row.teacher_photos, MAX_TEACHER_SEMESTER_PHOTOS)
+        : [];
+      const pPhotos = includePhotos
+        ? parseStoredSemesterPhotos(row.parent_photos, MAX_PARENT_SEMESTER_PHOTOS)
+        : [];
       reports[row.student_id][row.semester_key] = {
         habits: {},
         teacherNote: row.teacher_note || '',
         teacherNoteBy: row.teacher_note_by || '',
         parentNote: row.parent_note || '',
-        teacherPhotos: parseStoredSemesterPhotos(row.teacher_photos, MAX_TEACHER_SEMESTER_PHOTOS),
-        parentPhotos: parseStoredSemesterPhotos(row.parent_photos, MAX_PARENT_SEMESTER_PHOTOS),
+        teacherPhotos: tPhotos,
+        parentPhotos: pPhotos,
+        teacherPhotoCount: includePhotos ? tPhotos.length : Number(row.teacher_photo_count || 0),
+        parentPhotoCount: includePhotos ? pPhotos.length : Number(row.parent_photo_count || 0),
+        photosLoaded: includePhotos,
         driveArchive: toDriveArchive(row),
         updatedAt:
           row.sem_updated_at instanceof Date
@@ -794,18 +818,26 @@ async function getSemesterEntry(client, studentId, semesterKey) {
       parentNote: '',
       teacherPhotos: [],
       parentPhotos: [],
+      teacherPhotoCount: 0,
+      parentPhotoCount: 0,
+      photosLoaded: true,
       driveArchive: null,
       updatedAt: new Date().toISOString(),
     };
   }
 
+  const tPhotos = parseStoredSemesterPhotos(rows[0].teacher_photos, MAX_TEACHER_SEMESTER_PHOTOS);
+  const pPhotos = parseStoredSemesterPhotos(rows[0].parent_photos, MAX_PARENT_SEMESTER_PHOTOS);
   const entry = {
     habits: {},
     teacherNote: rows[0].teacher_note || '',
     teacherNoteBy: rows[0].teacher_note_by || '',
     parentNote: rows[0].parent_note || '',
-    teacherPhotos: parseStoredSemesterPhotos(rows[0].teacher_photos, MAX_TEACHER_SEMESTER_PHOTOS),
-    parentPhotos: parseStoredSemesterPhotos(rows[0].parent_photos, MAX_PARENT_SEMESTER_PHOTOS),
+    teacherPhotos: tPhotos,
+    parentPhotos: pPhotos,
+    teacherPhotoCount: tPhotos.length,
+    parentPhotoCount: pPhotos.length,
+    photosLoaded: true,
     driveArchive: toDriveArchive(rows[0]),
     updatedAt:
       rows[0].sem_updated_at instanceof Date
@@ -1012,13 +1044,14 @@ function validateReportFields(payload, { requireHabit = false } = {}) {
   let level = 0;
   let note = '';
   let photo = '';
+  const hasPhotoField = payload.photo !== undefined;
   if (hasHabit) {
     level = Number(payload.level);
     if (!Number.isInteger(level) || level < 0 || level > 4) {
       throw new HttpError(400, 'Level harus berupa angka bulat 0 sampai 4.');
     }
     note = assertString(payload.note, 'Catatan', { max: MAX_NOTE_LENGTH });
-    photo = assertString(payload.photo, 'Foto', { max: MAX_PHOTO_CHARS });
+    photo = hasPhotoField ? assertString(payload.photo, 'Foto', { max: MAX_PHOTO_CHARS }) : '';
   }
 
   const hasTeacherNote = payload.teacherNote !== undefined && payload.teacherNote !== null;
@@ -1026,11 +1059,21 @@ function validateReportFields(payload, { requireHabit = false } = {}) {
     ? assertString(payload.teacherNote, 'Catatan guru', { max: MAX_TEACHER_NOTE_LENGTH })
     : undefined;
 
-  return { studentId, date, habitId: hasHabit ? habitId : null, level, note, photo, teacherNote, hasTeacherNote };
+  return {
+    studentId,
+    date,
+    habitId: hasHabit ? habitId : null,
+    level,
+    note,
+    photo,
+    hasPhotoField,
+    teacherNote,
+    hasTeacherNote,
+  };
 }
 
 async function applyReportEntry(client, { session, student, fields }) {
-  const { studentId, date, habitId, level, note, photo, teacherNote, hasTeacherNote } = fields;
+  const { studentId, date, habitId, level, note, photo, hasPhotoField = true, teacherNote, hasTeacherNote } = fields;
 
   await client.query(
     `INSERT INTO day_reports (student_id, date, teacher_note)
@@ -1063,10 +1106,10 @@ async function applyReportEntry(client, { session, student, fields }) {
          DO UPDATE SET
            level = EXCLUDED.level,
            note = EXCLUDED.note,
-           photo = EXCLUDED.photo,
+           photo = CASE WHEN $9 THEN EXCLUDED.photo ELSE report_habits.photo END,
            filled_by = EXCLUDED.filled_by,
            updated_at = now()`,
-        [studentId, date, habitId, source, level, note, photo, filledBy]
+        [studentId, date, habitId, source, level, note, photo, filledBy, Boolean(hasPhotoField)]
       );
     } else {
       await client.query(
@@ -1490,8 +1533,10 @@ async function handleBootstrap(req, res) {
         );
   const students = studentsRes.rows.map(toSafeStudent);
   const studentIds = students.map((s) => s.id);
-  const reports = await buildReports(studentIds);
-  const semesterReports = await buildSemesterReports(studentIds);
+  // Untuk Guru & Kepala Sekolah: muat bootstrap tanpa blob base64 foto agar login & muat awal < 1 detik.
+  // Foto harian & foto dokumentasi semester dimuat otomatis on-demand saat membuka anak terkait / cetak PDF.
+  const reports = await buildReports(studentIds, { includePhotos: false });
+  const semesterReports = await buildSemesterReports(studentIds, { includePhotos: false });
   const principalName = await getActivePrincipalName(teacher.school_id);
   const staffRes = await query(
     `SELECT id, name, full_name, role, class_group
@@ -1534,6 +1579,61 @@ async function handleBootstrap(req, res) {
     semesterReports,
     messages,
   });
+}
+
+async function handleGetDayReport(req, res, url) {
+  const session = await requireSession(req);
+  const studentId = url.searchParams.get('studentId') || '';
+  const date = url.searchParams.get('date') || '';
+  if (!isValidDateKey(date)) throw new HttpError(400, 'Format tanggal tidak valid (YYYY-MM-DD).');
+
+  await getAuthorizedStudent(session, studentId);
+  const dayEntry = await withTransaction(async (client) => getDayEntry(client, studentId, date));
+  return sendJson(res, 200, { ok: true, dayEntry });
+}
+
+async function handleGetSemesterDetail(req, res, url) {
+  const session = await requireSession(req);
+  const studentId = url.searchParams.get('studentId') || '';
+  const semesterKey = (url.searchParams.get('semesterKey') || '').trim();
+  if (!isValidSemesterKey(semesterKey)) {
+    throw new HttpError(400, 'Format semester tidak valid (contoh: 2026/2027-S1).');
+  }
+
+  await getAuthorizedStudent(session, studentId);
+  const match = /^(\d{4})\/(\d{4})-S([12])$/.exec(semesterKey);
+  const y1 = Number(match[1]);
+  const y2 = Number(match[2]);
+  const semNum = Number(match[3]);
+  const startDate = semNum === 1 ? `${y1}-07-01` : `${y2}-01-01`;
+  const endDate = semNum === 1 ? `${y1}-12-31` : `${y2}-06-30`;
+
+  const semesterEntry = await withTransaction(async (client) =>
+    getSemesterEntry(client, studentId, semesterKey)
+  );
+
+  // Sertakan foto harian pada periode semester ini untuk tombol "Ambil dari Foto Harian"
+  const dailyRes = await query(
+    `SELECT to_char(date, 'YYYY-MM-DD') AS date_key, habit_id, source, note, photo
+     FROM report_habits
+     WHERE student_id = $1
+       AND date >= $2::date
+       AND date <= $3::date
+       AND photo <> ''
+     ORDER BY date DESC, updated_at DESC
+     LIMIT 40`,
+    [studentId, startDate, endDate]
+  );
+
+  const dailyPhotos = dailyRes.rows.map((r) => ({
+    dateKey: r.date_key,
+    habitId: r.habit_id,
+    source: r.source === 'parent' ? 'parent' : 'teacher',
+    note: r.note || '',
+    photo: r.photo || '',
+  }));
+
+  return sendJson(res, 200, { ok: true, semesterEntry, dailyPhotos });
 }
 
 async function handleSaveReport(req, res) {
@@ -2471,12 +2571,20 @@ export async function handleRequest(req, res) {
         return await handleBootstrap(req, res);
       }
 
+      if (pathname === '/api/reports/day' && req.method === 'GET') {
+        return await handleGetDayReport(req, res, url);
+      }
+
       if (pathname === '/api/reports' && req.method === 'POST') {
         return await handleSaveReport(req, res);
       }
 
       if (pathname === '/api/reports/batch' && req.method === 'POST') {
         return await handleBatchReports(req, res);
+      }
+
+      if (pathname === '/api/semester-reports/detail' && req.method === 'GET') {
+        return await handleGetSemesterDetail(req, res, url);
       }
 
       if (pathname === '/api/semester-reports' && req.method === 'POST') {

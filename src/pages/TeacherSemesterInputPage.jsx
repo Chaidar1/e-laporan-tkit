@@ -34,6 +34,7 @@ export function TeacherSemesterInputPage({
   onArchiveSemesterToDrive,
   onToggleAttention,
   onOpenInAppMessage = null,
+  onEnsureSemesterDetail = null,
 }) {
   const { settings, speak } = useUDL();
   const [togglingAttention, setTogglingAttention] = useState(false);
@@ -77,7 +78,10 @@ export function TeacherSemesterInputPage({
 
   useEffect(() => {
     setTeacherOnlyPrintMode(false);
-  }, [student?.id, semesterKey]);
+    if (student?.id && semesterKey) {
+      onEnsureSemesterDetail?.(student.id, semesterKey);
+    }
+  }, [student?.id, semesterKey, onEnsureSemesterDetail]);
 
   useEffect(() => {
     const onAfterPrint = () => setTeacherOnlyPrintMode(false);
@@ -101,11 +105,16 @@ export function TeacherSemesterInputPage({
     setDownloadingPdf(true);
     setDriveErrorMsg('');
     try {
+      let latestEntry = semesterEntry;
+      if (!semesterEntry?.photosLoaded && onEnsureSemesterDetail) {
+        const fetched = await onEnsureSemesterDetail(student.id, semesterKey);
+        if (fetched) latestEntry = fetched;
+      }
       const pdf = await generateSemesterPdf({
         school,
         student,
         semesterKey,
-        semesterEntry,
+        semesterEntry: latestEntry,
         principalName,
         teacherSignName,
         publishedDate: todayStr,

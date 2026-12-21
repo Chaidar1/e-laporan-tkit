@@ -11,6 +11,7 @@ import {
   getSemesterInfo,
   getSemesterKeyFromDate,
   getSemesterOptions,
+  resolveReportTitimangsaDate,
   resolveSigningTeacherName,
   shiftMonthKey,
   getWeekDates,
@@ -371,7 +372,7 @@ export function ParentReportPage({
         semesterEntry: latestEntry,
         principalName,
         teacherSignName,
-        publishedDate: todayKey,
+        publishedDate: resolveReportTitimangsaDate({ school, semesterKey }),
         teacherOnly,
       });
       pdf.download();

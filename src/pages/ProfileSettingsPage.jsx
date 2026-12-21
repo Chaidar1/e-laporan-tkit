@@ -1,8 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import logoImg from '../assets/logo.png';
 import { AppIcon } from '../components/Icons';
 import { PWAInstallCard } from '../components/PWAInstallCard';
 import { useUDL } from '../context/UDLContext';
+import {
+  formatPrintDateId,
+  parseDateKeyLocal,
+  resolveReportTitimangsaDate,
+} from '../data/habits';
 import { generateGuidePdf } from '../utils/guidePdf';
 import {
   downloadReminderCalendarIcs,
@@ -28,6 +33,16 @@ export function ProfileSettingsPage({
   const [notifPerm, setNotifPerm] = useState(getNotificationPermissionState);
   const [calendarNotice, setCalendarNotice] = useState('');
   const [togglingSchoolReminder, setTogglingSchoolReminder] = useState(false);
+  const [reportDateDraft, setReportDateDraft] = useState(school?.reportDate || '');
+  const [savingReportDate, setSavingReportDate] = useState(false);
+
+  useEffect(() => {
+    setReportDateDraft(school?.reportDate || '');
+  }, [school?.reportDate]);
+
+  const activeTitimangsaLabel = formatPrintDateId(
+    parseDateKeyLocal(resolveReportTitimangsaDate({ school }))
+  );
 
   const [pinOpen, setPinOpen] = useState(false);
   const [currentPin, setCurrentPin] = useState('');
@@ -608,7 +623,7 @@ export function ProfileSettingsPage({
       )}
 
       {user.role === 'admin' && onUpdateSchoolSettings && (
-        <div className="card-surface" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="card-surface" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
@@ -654,6 +669,84 @@ export function ProfileSettingsPage({
                 />
               </span>
             </button>
+          </div>
+
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div>
+              <label
+                htmlFor="admin-settings-report-date"
+                style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--primary-deep)', display: 'block' }}
+              >
+                Tanggal Titimangsa Rapor (PDF)
+              </label>
+              <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.4, marginTop: 2 }}>
+                {school?.reportDate
+                  ? `Tanggal khusus aktif: Sindangkerta, ${activeTitimangsaLabel} (menggantikan otomatis tanggal 23).`
+                  : `Otomatis tanggal 23 sesuai semester aktif: Sindangkerta, ${activeTitimangsaLabel}.`}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                id="admin-settings-report-date"
+                type="date"
+                value={reportDateDraft}
+                onChange={(e) => setReportDateDraft(e.target.value)}
+                style={{
+                  height: 44,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  padding: '0 12px',
+                  fontSize: '0.9rem',
+                  fontWeight: 700,
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                  flex: '1 1 160px',
+                }}
+              />
+              <button
+                type="button"
+                disabled={savingReportDate || !reportDateDraft || reportDateDraft === (school?.reportDate || '')}
+                onClick={async () => {
+                  setSavingReportDate(true);
+                  try {
+                    await onUpdateSchoolSettings({ reportDate: reportDateDraft });
+                  } finally {
+                    setSavingReportDate(false);
+                  }
+                }}
+                className="btn-primary"
+                style={{ minHeight: 44, width: 'auto', padding: '0 16px', fontSize: '0.875rem' }}
+              >
+                {savingReportDate ? 'Menyimpan...' : 'Simpan Tanggal'}
+              </button>
+              {school?.reportDate && (
+                <button
+                  type="button"
+                  disabled={savingReportDate}
+                  onClick={async () => {
+                    setSavingReportDate(true);
+                    try {
+                      await onUpdateSchoolSettings({ reportDate: '' });
+                      setReportDateDraft('');
+                    } finally {
+                      setSavingReportDate(false);
+                    }
+                  }}
+                  className="btn-secondary"
+                  style={{ minHeight: 44, width: 'auto', padding: '0 14px', fontSize: '0.84rem' }}
+                >
+                  Reset Otomatis Tgl 23
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

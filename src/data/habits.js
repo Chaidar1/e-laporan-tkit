@@ -298,6 +298,40 @@ export function formatPrintDateId(date = new Date()) {
   return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+export function parseDateKeyLocal(dateKey) {
+  const [y, m, d] = String(dateKey || '').split('-').map(Number);
+  if (y && m && d) return new Date(y, m - 1, d);
+  return new Date();
+}
+
+/**
+ * Menentukan tanggal titimangsa resmi untuk dokumen PDF rapor:
+ * 1. Jika Admin mengisi tanggal titimangsa khusus (school.reportDate), gunakan tanggal tersebut.
+ * 2. Jika kosong (mode otomatis), gunakan tanggal 23 sesuai semester aktif:
+ *    - Semester 1 (Ganjil) TA YYYY/(YYYY+1) -> YYYY-12-23 (23 Desember)
+ *    - Semester 2 (Genap)  TA YYYY/(YYYY+1) -> (YYYY+1)-06-23 (23 Juni)
+ */
+export function resolveReportTitimangsaDate({
+  school = null,
+  semesterKey = '',
+  referenceDateKey = toDateKey(new Date()),
+} = {}) {
+  const custom = typeof school?.reportDate === 'string' ? school.reportDate.trim() : '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(custom)) {
+    return custom;
+  }
+  const effectiveSemKey =
+    /^\d{4}\/\d{4}-S[12]$/.test(String(semesterKey || ''))
+      ? semesterKey
+      : getSemesterKeyFromDate(referenceDateKey);
+  const info = getSemesterInfo(effectiveSemKey);
+  const [y1, y2] = info.academicYear.split('/').map(Number);
+  if (info.semNum === 2) {
+    return `${y2}-06-23`;
+  }
+  return `${y1}-12-23`;
+}
+
 export function formatMonthYearId(monthKey) {
   const [y, m] = String(monthKey || '').split('-').map(Number);
   const months = [

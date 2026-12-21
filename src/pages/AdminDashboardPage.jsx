@@ -1,5 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { HABITS, formatShortDateId, getHabitSourceEntry } from '../data/habits';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  HABITS,
+  formatPrintDateId,
+  formatShortDateId,
+  getHabitSourceEntry,
+  parseDateKeyLocal,
+  resolveReportTitimangsaDate,
+} from '../data/habits';
 import { AppIcon } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
@@ -25,6 +32,18 @@ export function AdminDashboardPage({
 }) {
   const { speak } = useUDL();
   const [togglingSchoolReminder, setTogglingSchoolReminder] = useState(false);
+  const [reportDateDraft, setReportDateDraft] = useState(school?.reportDate || '');
+  const [savingReportDate, setSavingReportDate] = useState(false);
+
+  useEffect(() => {
+    setReportDateDraft(school?.reportDate || '');
+  }, [school?.reportDate]);
+
+  const activeTitimangsaKey = resolveReportTitimangsaDate({
+    school,
+    referenceDateKey: dateKey,
+  });
+  const activeTitimangsaLabel = formatPrintDateId(parseDateKeyLocal(activeTitimangsaKey));
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'teacher' | 'parent' | 'admin'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
@@ -454,7 +473,7 @@ export function AdminDashboardPage({
           </div>
 
           {onUpdateSchoolSettings && (
-            <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
@@ -500,6 +519,84 @@ export function AdminDashboardPage({
                     />
                   </span>
                 </button>
+              </div>
+
+              <div
+                style={{
+                  borderTop: '1px solid var(--border-subtle)',
+                  paddingTop: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <label
+                    htmlFor="admin-home-report-date"
+                    style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--primary-deep)', display: 'block' }}
+                  >
+                    Tanggal Titimangsa Rapor (PDF)
+                  </label>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4, marginTop: 2 }}>
+                    {school?.reportDate
+                      ? `Tanggal khusus aktif: Sindangkerta, ${activeTitimangsaLabel} (menggantikan otomatis tanggal 23).`
+                      : `Otomatis tanggal 23 sesuai semester aktif: Sindangkerta, ${activeTitimangsaLabel}.`}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    id="admin-home-report-date"
+                    type="date"
+                    value={reportDateDraft}
+                    onChange={(e) => setReportDateDraft(e.target.value)}
+                    style={{
+                      height: 44,
+                      borderRadius: 12,
+                      border: '2px solid var(--border-input)',
+                      padding: '0 12px',
+                      fontSize: '0.9rem',
+                      fontWeight: 700,
+                      background: 'var(--bg-card)',
+                      color: 'var(--text-main)',
+                      flex: '1 1 160px',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={savingReportDate || !reportDateDraft || reportDateDraft === (school?.reportDate || '')}
+                    onClick={async () => {
+                      setSavingReportDate(true);
+                      try {
+                        await onUpdateSchoolSettings({ reportDate: reportDateDraft });
+                      } finally {
+                        setSavingReportDate(false);
+                      }
+                    }}
+                    className="btn-primary"
+                    style={{ minHeight: 44, width: 'auto', padding: '0 16px', fontSize: '0.875rem' }}
+                  >
+                    {savingReportDate ? 'Menyimpan...' : 'Simpan Tanggal'}
+                  </button>
+                  {school?.reportDate && (
+                    <button
+                      type="button"
+                      disabled={savingReportDate}
+                      onClick={async () => {
+                        setSavingReportDate(true);
+                        try {
+                          await onUpdateSchoolSettings({ reportDate: '' });
+                          setReportDateDraft('');
+                        } finally {
+                          setSavingReportDate(false);
+                        }
+                      }}
+                      className="btn-secondary"
+                      style={{ minHeight: 44, width: 'auto', padding: '0 14px', fontSize: '0.84rem' }}
+                    >
+                      Reset Otomatis Tgl 23
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}

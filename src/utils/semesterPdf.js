@@ -6,7 +6,8 @@ import {
   formatPrintDateId,
   getHabitSourceEntry,
   getSemesterInfo,
-  toDateKey,
+  parseDateKeyLocal,
+  resolveReportTitimangsaDate,
 } from '../data/habits';
 
 let cachedLogoDataUrl = null;
@@ -28,12 +29,6 @@ async function loadLogoDataUrl() {
     cachedLogoDataUrl = '';
     return '';
   }
-}
-
-function parseDateKeyToDate(dateKey) {
-  const [y, m, d] = String(dateKey || '').split('-').map(Number);
-  if (y && m && d) return new Date(y, m - 1, d);
-  return new Date();
 }
 
 async function preparePdfImage(dataUrl) {
@@ -81,7 +76,7 @@ export async function generateSemesterPdf({
   semesterEntry,
   principalName = '',
   teacherSignName = '',
-  publishedDate = toDateKey(new Date()),
+  publishedDate = '',
   teacherOnly = false,
 }) {
   const [{ jsPDF }, autoTableMod] = await Promise.all([
@@ -106,7 +101,9 @@ export async function generateSemesterPdf({
   const parentNote = (semesterEntry?.parentNote || '').trim();
   const cleanPrincipal = String(principalName || '').trim();
   const cleanTeacher = String(teacherSignName || '').trim();
-  const printDateText = formatPrintDateId(parseDateKeyToDate(publishedDate));
+  const effectivePublishedDate =
+    publishedDate || resolveReportTitimangsaDate({ school, semesterKey });
+  const printDateText = formatPrintDateId(parseDateKeyLocal(effectivePublishedDate));
 
   // Kop Sekolah
   let y = 14;
@@ -508,14 +505,14 @@ export async function generateSemesterPdf({
     }
   }
 
-  const fileName = formatDrivePdfFilename(student?.name, publishedDate);
+  const fileName = formatDrivePdfFilename(student?.name, effectivePublishedDate);
   const dataUri = doc.output('datauristring');
   const pdfBase64 = dataUri.split(',')[1] || '';
   const blob = doc.output('blob');
 
   return {
     fileName,
-    publishedDate,
+    publishedDate: effectivePublishedDate,
     pdfBase64,
     blob,
     download: () => doc.save(fileName),

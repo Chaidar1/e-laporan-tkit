@@ -415,7 +415,9 @@ async function getAuthorizedStudent(session, studentId) {
 
 async function getTeacher(teacherId) {
   const { rows } = await query(
-    `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
+    `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn,
+            sc.daily_reminder_enabled AS school_daily_reminder_enabled,
+            sc.report_date AS school_report_date
      FROM teachers t
      JOIN schools sc ON sc.id = t.school_id
      WHERE t.id = $1`,
@@ -426,7 +428,9 @@ async function getTeacher(teacherId) {
 
 async function getAdmin(adminId) {
   const { rows } = await query(
-    `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
+    `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn,
+            sc.daily_reminder_enabled AS school_daily_reminder_enabled,
+            sc.report_date AS school_report_date
      FROM admins a
      JOIN schools sc ON sc.id = a.school_id
      WHERE a.id = $1`,
@@ -1217,7 +1221,9 @@ async function handleLogin(req, res) {
 
   if (role === 'admin') {
     const { rows } = await query(
-      `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
+      `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn,
+              sc.daily_reminder_enabled AS school_daily_reminder_enabled,
+              sc.report_date AS school_report_date
        FROM admins a
        JOIN schools sc ON sc.id = a.school_id
        WHERE a.phone = $1`,
@@ -1246,13 +1252,16 @@ async function handleLogin(req, res) {
         name: admin.school_name,
         npsn: admin.school_npsn,
         dailyReminderEnabled: Boolean(admin.school_daily_reminder_enabled),
+        reportDate: admin.school_report_date || '',
       },
     });
   }
 
   if (role === 'teacher' || role === 'principal') {
     const { rows } = await query(
-      `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
+      `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn,
+              sc.daily_reminder_enabled AS school_daily_reminder_enabled,
+              sc.report_date AS school_report_date
        FROM teachers t
        JOIN schools sc ON sc.id = t.school_id
        WHERE t.phone = $1`,
@@ -1284,12 +1293,15 @@ async function handleLogin(req, res) {
         npsn: teacher.school_npsn,
         classGroup: teacher.class_group || '',
         dailyReminderEnabled: Boolean(teacher.school_daily_reminder_enabled),
+        reportDate: teacher.school_report_date || '',
       },
     });
   }
 
   const { rows } = await query(
-    `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
+    `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn,
+            sc.daily_reminder_enabled AS school_daily_reminder_enabled,
+            sc.report_date AS school_report_date
      FROM students s
      JOIN schools sc ON sc.id = s.school_id
      WHERE s.phone = $1`,
@@ -1320,6 +1332,7 @@ async function handleLogin(req, res) {
       npsn: student.school_npsn,
       classGroup: student.class_group,
       dailyReminderEnabled: Boolean(student.school_daily_reminder_enabled),
+      reportDate: student.school_report_date || '',
     },
   });
 }
@@ -1432,6 +1445,7 @@ async function handleBootstrap(req, res) {
         name: admin.school_name,
         npsn: admin.school_npsn,
         dailyReminderEnabled: Boolean(admin.school_daily_reminder_enabled),
+        reportDate: admin.school_report_date || '',
       },
       teacherName: admin.name,
       principalName,
@@ -1447,7 +1461,9 @@ async function handleBootstrap(req, res) {
 
   if (session.role === 'parent') {
     const { rows } = await query(
-      `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
+      `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn,
+              sc.daily_reminder_enabled AS school_daily_reminder_enabled,
+              sc.report_date AS school_report_date
        FROM students s
        JOIN schools sc ON sc.id = s.school_id
        WHERE s.id = $1`,
@@ -1502,6 +1518,7 @@ async function handleBootstrap(req, res) {
         npsn: student.school_npsn,
         classGroup: student.class_group,
         dailyReminderEnabled: Boolean(student.school_daily_reminder_enabled),
+        reportDate: student.school_report_date || '',
       },
       teacherName,
       principalName,
@@ -1568,6 +1585,7 @@ async function handleBootstrap(req, res) {
       npsn: teacher.school_npsn,
       classGroup: teacher.class_group,
       dailyReminderEnabled: Boolean(teacher.school_daily_reminder_enabled),
+      reportDate: teacher.school_report_date || '',
     },
     teacherName: teacher.name,
     teacherFullName: teacher.full_name || teacher.name,
@@ -2297,16 +2315,40 @@ async function handleAdminUpdateAccount(req, res, accountType, id) {
 async function handleAdminUpdateSchoolSettings(req, res) {
   const { admin } = await requireAdmin(req);
   const body = await readJsonBody(req);
-  if (typeof body.dailyReminderEnabled !== 'boolean') {
-    throw new HttpError(400, 'Nilai pengaturan pengingat harian tidak valid.');
+
+  const updates = [];
+  const params = [];
+  const add = (col, val) => {
+    params.push(val);
+    updates.push(`${col} = $${params.length}`);
+  };
+
+  if (body.dailyReminderEnabled !== undefined) {
+    if (typeof body.dailyReminderEnabled !== 'boolean') {
+      throw new HttpError(400, 'Nilai pengaturan pengingat harian tidak valid.');
+    }
+    add('daily_reminder_enabled', body.dailyReminderEnabled);
   }
 
+  if (body.reportDate !== undefined) {
+    const cleanDate = String(body.reportDate ?? '').trim();
+    if (cleanDate !== '' && !isValidDateKey(cleanDate)) {
+      throw new HttpError(400, 'Format tanggal titimangsa rapor tidak valid (YYYY-MM-DD).');
+    }
+    add('report_date', cleanDate);
+  }
+
+  if (updates.length === 0) {
+    throw new HttpError(400, 'Tidak ada pengaturan sekolah yang dikirim.');
+  }
+
+  params.push(admin.school_id);
   const { rows } = await query(
     `UPDATE schools
-     SET daily_reminder_enabled = $1
-     WHERE id = $2
-     RETURNING id, name, npsn, daily_reminder_enabled`,
-    [body.dailyReminderEnabled, admin.school_id]
+     SET ${updates.join(', ')}
+     WHERE id = $${params.length}
+     RETURNING id, name, npsn, daily_reminder_enabled, report_date`,
+    params
   );
   if (rows.length === 0) throw new HttpError(404, 'Data sekolah tidak ditemukan.');
   const sc = rows[0];
@@ -2316,6 +2358,7 @@ async function handleAdminUpdateSchoolSettings(req, res) {
       name: sc.name,
       npsn: sc.npsn,
       dailyReminderEnabled: Boolean(sc.daily_reminder_enabled),
+      reportDate: sc.report_date || '',
     },
   });
 }

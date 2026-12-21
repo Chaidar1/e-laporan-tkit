@@ -5,8 +5,8 @@ import {
   getDriveFolderStructure,
   getSemesterInfo,
   getSemesterOptions,
+  resolveReportTitimangsaDate,
   resolveSigningTeacherName,
-  toDateKey,
 } from '../data/habits';
 import { generateSemesterPdf } from '../utils/semesterPdf';
 import { AppIcon } from '../components/Icons';
@@ -73,8 +73,11 @@ export function TeacherSemesterInputPage({
     () => getDriveFolderStructure(semesterKey, student.classGroup),
     [semesterKey, student.classGroup]
   );
-  const todayStr = toDateKey(new Date());
-  const previewFileName = formatDrivePdfFilename(student.name, todayStr);
+  const titimangsaDate = useMemo(
+    () => resolveReportTitimangsaDate({ school, semesterKey }),
+    [school, semesterKey]
+  );
+  const previewFileName = formatDrivePdfFilename(student.name, titimangsaDate);
 
   useEffect(() => {
     setTeacherOnlyPrintMode(false);
@@ -117,7 +120,7 @@ export function TeacherSemesterInputPage({
         semesterEntry: latestEntry,
         principalName,
         teacherSignName,
-        publishedDate: todayStr,
+        publishedDate: titimangsaDate,
         teacherOnly,
       });
       pdf.download();

@@ -8,6 +8,8 @@ import {
   formatShortDateId,
   getHabitSourceEntry,
   getSemesterInfo,
+  parseDateKeyLocal,
+  resolveReportTitimangsaDate,
 } from '../data/habits';
 
 export function resolveClassTeacherSignName({ student, classTeachers = [], fallbackName = '' }) {
@@ -101,6 +103,7 @@ function PrintSignatures({
   student,
   teacherSignName,
   principalName,
+  printDateText = formatPrintDateId(),
   includePrincipal = true,
   hideParentSignature = false,
 }) {
@@ -121,7 +124,7 @@ function PrintSignatures({
         >
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div>
-              <div style={{ visibility: 'hidden' }}>Sindangkerta, {formatPrintDateId()}</div>
+              <div style={{ visibility: 'hidden' }}>Sindangkerta, {printDateText}</div>
               <div>Guru Kelas {student?.classGroup || ''}</div>
             </div>
             <div>
@@ -134,7 +137,7 @@ function PrintSignatures({
           {includePrincipal && (
             <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <div>
-                <div>Sindangkerta, {formatPrintDateId()}</div>
+                <div>Sindangkerta, {printDateText}</div>
                 <div>Mengetahui,</div>
                 <div style={{ fontWeight: 700 }}>Kepala Sekolah</div>
                 <div style={{ fontWeight: 700 }}>{schoolName}</div>
@@ -164,7 +167,7 @@ function PrintSignatures({
         }}
       >
         <div>
-          <div style={{ visibility: 'hidden' }}>Sindangkerta, {formatPrintDateId()}</div>
+          <div style={{ visibility: 'hidden' }}>Sindangkerta, {printDateText}</div>
           <div>Orang Tua / Wali Murid</div>
           <div style={{ height: 64 }} />
           <div style={{ fontWeight: 800, textDecoration: 'underline' }}>
@@ -172,7 +175,7 @@ function PrintSignatures({
           </div>
         </div>
         <div>
-          <div>Sindangkerta, {formatPrintDateId()}</div>
+          <div>Sindangkerta, {printDateText}</div>
           <div>Guru Kelas {student?.classGroup || ''}</div>
           <div style={{ height: 64 }} />
           <div style={{ fontWeight: 800, textDecoration: cleanTeacher ? 'underline' : 'none' }}>
@@ -223,6 +226,13 @@ export function ReportPrintDocument({
 }) {
   const schoolName = school?.name || 'TK IT Ar-Rahman Al-Ikhlas Sindangkerta';
   const schoolNpsn = school?.npsn || '70062732';
+  const titimangsaKey = resolveReportTitimangsaDate({
+    school,
+    semesterKey: period === 'semester' ? semesterKey : '',
+    referenceDateKey:
+      period === 'monthly' && monthKey ? `${monthKey}-01` : selectedDay || undefined,
+  });
+  const titimangsaText = formatPrintDateId(parseDateKeyLocal(titimangsaKey));
 
   // Blokir cetak bila pengguna menekan Ctrl+P / menu Cetak browser saat data belum lengkap
   // (kecuali mode khusus Guru telah dikonfirmasi dan penilaian Guru lengkap 7/7)
@@ -366,6 +376,7 @@ export function ReportPrintDocument({
           student={student}
           teacherSignName={teacherSignName}
           principalName={principalName}
+          printDateText={titimangsaText}
           includePrincipal
           hideParentSignature={teacherOnly}
         />
@@ -579,6 +590,7 @@ export function ReportPrintDocument({
           student={student}
           teacherSignName={teacherSignName}
           principalName={principalName}
+          printDateText={titimangsaText}
           includePrincipal
           hideParentSignature={teacherOnly}
         />
@@ -678,6 +690,7 @@ export function ReportPrintDocument({
           student={student}
           teacherSignName={teacherSignName}
           principalName={principalName}
+          printDateText={titimangsaText}
           includePrincipal
           hideParentSignature={teacherOnly}
         />
@@ -760,6 +773,7 @@ export function ReportPrintDocument({
         student={student}
         teacherSignName={teacherSignName}
         principalName={principalName}
+        printDateText={titimangsaText}
         includePrincipal
         hideParentSignature={teacherOnly}
       />

@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS schools (
   name TEXT NOT NULL,
   npsn TEXT NOT NULL UNIQUE,
   daily_reminder_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  report_date TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -142,6 +143,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions (expires_at);
 
 -- Migrasi aman untuk database yang sudah ada sebelumnya
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS daily_reminder_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS report_date TEXT NOT NULL DEFAULT '';
 ALTER TABLE teachers ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE teachers DROP CONSTRAINT IF EXISTS teachers_role_check;
 ALTER TABLE teachers ADD CONSTRAINT teachers_role_check CHECK (role IN ('teacher', 'principal'));

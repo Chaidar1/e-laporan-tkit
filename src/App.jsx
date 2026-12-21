@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useUDL } from './context/UDLContext';
-import { getSemesterKeyFromDate, resolveSigningTeacherName, toDateKey } from './data/habits';
+import {
+  formatPrintDateId,
+  getSemesterKeyFromDate,
+  parseDateKeyLocal,
+  resolveReportTitimangsaDate,
+  resolveSigningTeacherName,
+  toDateKey,
+} from './data/habits';
 import { generateSemesterPdf } from './utils/semesterPdf';
 import {
   api,
@@ -757,7 +764,10 @@ export function App() {
         const detailed = await handleEnsureSemesterDetail(student.id, targetSemKey);
         if (detailed) semEntry = detailed;
       }
-      const publishedDate = toDateKey(new Date());
+      const publishedDate = resolveReportTitimangsaDate({
+        school: boot.school,
+        semesterKey: targetSemKey,
+      });
       const teacherSignName = resolveSigningTeacherName({
         period: 'semester',
         student,
@@ -909,24 +919,39 @@ export function App() {
     }
   };
 
-  const handleAdminUpdateSchoolSettings = async ({ dailyReminderEnabled }) => {
+  const handleAdminUpdateSchoolSettings = async (patch = {}) => {
+    const body = {};
+    if (typeof patch.dailyReminderEnabled === 'boolean') {
+      body.dailyReminderEnabled = patch.dailyReminderEnabled;
+    }
+    if (typeof patch.reportDate === 'string') {
+      body.reportDate = patch.reportDate.trim();
+    }
     try {
       mutationVersionRef.current += 1;
-      const res = await api.adminUpdateSchoolSettings(session.token, {
-        dailyReminderEnabled: Boolean(dailyReminderEnabled),
-      });
+      const res = await api.adminUpdateSchoolSettings(session.token, body);
       if (res.school) {
         setBoot((p) => ({ ...p, school: { ...(p.school || {}), ...res.school } }));
       }
-      showToast(
-        dailyReminderEnabled
-          ? 'Pengingat Lembut Harian diaktifkan untuk seluruh Wali Murid.'
-          : 'Pengingat Lembut Harian disembunyikan dari akun Wali Murid.'
-      );
+      if (typeof body.reportDate === 'string') {
+        if (body.reportDate) {
+          showToast(
+            `Titimangsa PDF diatur ke ${formatPrintDateId(parseDateKeyLocal(body.reportDate))}.`
+          );
+        } else {
+          showToast('Titimangsa PDF dikembalikan ke mode otomatis tanggal 23 sesuai semester.');
+        }
+      } else if (typeof body.dailyReminderEnabled === 'boolean') {
+        showToast(
+          body.dailyReminderEnabled
+            ? 'Pengingat Lembut Harian diaktifkan untuk seluruh Wali Murid.'
+            : 'Pengingat Lembut Harian disembunyikan dari akun Wali Murid.'
+        );
+      }
       return res;
     } catch (err) {
       if (err.status === 401) expireSession();
-      else showToast(err.message || 'Gagal menyimpan pengaturan pengingat sekolah.');
+      else showToast(err.message || 'Gagal menyimpan pengaturan sekolah.');
       throw err;
     }
   };

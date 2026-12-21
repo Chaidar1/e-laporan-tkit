@@ -247,15 +247,79 @@ export async function generateSemesterPdf({
 
   // Catatan Refleksi Sekolah (dan Rumah jika bukan teacherOnly)
   const schoolNoteTitle = `Catatan Refleksi Sekolah${teacherNote && teacherNoteBy ? ` (${teacherNoteBy})` : ''}`;
+  const parentNoteTitle = 'Catatan Refleksi Orang Tua / Wali';
   const schoolNoteBody = teacherNote || 'Belum ada catatan refleksi semester dari guru.';
   const parentNoteBody = parentNote || 'Belum ada catatan refleksi semester dari wali murid.';
 
+  const leftCenterX = margin + contentWidth * 0.25;
+  const rightCenterX = margin + contentWidth * 0.75;
+  const midCenterX = margin + contentWidth * 0.5;
+  const teacherDisplay = cleanTeacher || '( .................................... )';
+  const principalDisplay = cleanPrincipal || '( .................................... )';
+  const schoolSignLines = doc.splitTextToSize(schoolName, contentWidth * 0.46);
+  const sigBlockHeight = teacherOnly
+    ? Math.max(34, 15 + schoolSignLines.length * 4.5 + 16) + 5
+    : 70;
+
+  // Estimasi tinggi kotak Catatan Refleksi agar Catatan + Tanda Tangan tidak terpisah atau terpotong
+  const noteColWidth = teacherOnly ? contentWidth : contentWidth / 2;
+  const noteInnerWidth = noteColWidth - 6.5; // cellPadding 3 kiri & kanan + sedikit margin aman
+  const noteLineHeight = 3.95; // sedikit konservatif untuk font 8.8pt Helvetica
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  const headLinesCount = teacherOnly
+    ? doc.splitTextToSize(schoolNoteTitle, noteInnerWidth).length
+    : Math.max(
+        doc.splitTextToSize(schoolNoteTitle, noteInnerWidth).length,
+        doc.splitTextToSize(parentNoteTitle, noteInnerWidth).length
+      );
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.8);
+  const bodyLinesCount = teacherOnly
+    ? doc.splitTextToSize(schoolNoteBody, noteInnerWidth).length
+    : Math.max(
+        doc.splitTextToSize(schoolNoteBody, noteInnerWidth).length,
+        doc.splitTextToSize(parentNoteBody, noteInnerWidth).length
+      );
+  const estimatedNoteHeight =
+    Math.max(8, Math.max(1, headLinesCount) * noteLineHeight + 5) +
+    Math.max(16, Math.max(1, bodyLinesCount) * noteLineHeight + 6.5);
+  const noteToSigGap = 10;
+  const usableBottom = pageHeight - 12;
+
+  // Jika Catatan + Tanda Tangan tidak muat di sisa halaman 1, turunkan seluruh kotak Catatan
+  // bersama Tanda Tangan ke halaman baru agar rapi dan tidak terpotong/terpisah
+  if (y + estimatedNoteHeight + noteToSigGap + sigBlockHeight > usableBottom) {
+    doc.addPage();
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(11, 79, 74);
+    doc.text(
+      `LANJUTAN LAPORAN REKAP SEMESTER ${semWord.toUpperCase()} — TA ${info.academicYear}`,
+      margin,
+      14
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(75, 85, 99);
+    doc.text(
+      `${schoolName}  |  Nama Anak: ${student?.name || '-'} (${student?.classGroup || '-'})`,
+      margin,
+      18.5
+    );
+    doc.setDrawColor(15, 118, 110);
+    doc.setLineWidth(0.4);
+    doc.line(margin, 20.5, pageWidth - margin, 20.5);
+    y = 25;
+  }
+
   autoTable(doc, {
     startY: y,
-    margin: { left: margin, right: margin },
+    margin: { left: margin, right: margin, top: 16, bottom: 14 },
+    rowPageBreak: estimatedNoteHeight < pageHeight - 40 ? 'avoid' : 'auto',
     head: teacherOnly
       ? [[schoolNoteTitle]]
-      : [[schoolNoteTitle, 'Catatan Refleksi Orang Tua / Wali']],
+      : [[schoolNoteTitle, parentNoteTitle]],
     body: teacherOnly ? [[schoolNoteBody]] : [[schoolNoteBody, parentNoteBody]],
     theme: 'grid',
     styles: {
@@ -266,11 +330,13 @@ export async function generateSemesterPdf({
       lineColor: [107, 114, 128],
       lineWidth: 0.25,
       minCellHeight: 16,
+      valign: 'top',
     },
     headStyles: {
       fillColor: [243, 244, 246],
       textColor: [17, 24, 39],
       fontStyle: 'bold',
+      minCellHeight: 8,
     },
     columnStyles: teacherOnly
       ? { 0: { cellWidth: contentWidth } }
@@ -280,17 +346,11 @@ export async function generateSemesterPdf({
         },
   });
 
-  y = (doc.lastAutoTable?.finalY || y + 25) + 10;
-
-  const leftCenterX = margin + contentWidth * 0.25;
-  const rightCenterX = margin + contentWidth * 0.75;
-  const midCenterX = margin + contentWidth * 0.5;
-  const teacherDisplay = cleanTeacher || '( .................................... )';
-  const principalDisplay = cleanPrincipal || '( .................................... )';
+  y = (doc.lastAutoTable?.finalY || y + 25) + noteToSigGap;
 
   if (teacherOnly) {
-    // Cek ruang halaman untuk blok 2 tanda tangan sejajar (butuh ~46 mm)
-    if (y + 46 > pageHeight - 12) {
+    // Fallback jika catatan luar biasa panjang melebihi 1 halaman penuh
+    if (y + sigBlockHeight > usableBottom) {
       doc.addPage();
       y = 20;
     }
@@ -306,10 +366,9 @@ export async function generateSemesterPdf({
 
     doc.setFont('helvetica', 'bold');
     doc.text('Kepala Sekolah', rightCenterX, y + 10, { align: 'center' });
-    const schoolLines = doc.splitTextToSize(schoolName, contentWidth * 0.46);
-    doc.text(schoolLines, rightCenterX, y + 15, { align: 'center' });
+    doc.text(schoolSignLines, rightCenterX, y + 15, { align: 'center' });
 
-    const signLineY = y + Math.max(34, 15 + schoolLines.length * 4.5 + 16);
+    const signLineY = y + Math.max(34, 15 + schoolSignLines.length * 4.5 + 16);
     doc.text(teacherDisplay, leftCenterX, signLineY, { align: 'center' });
     if (cleanTeacher) {
       const w = doc.getTextWidth(teacherDisplay);
@@ -322,8 +381,8 @@ export async function generateSemesterPdf({
       doc.line(rightCenterX - w / 2, signLineY + 1, rightCenterX + w / 2, signLineY + 1);
     }
   } else {
-    // Cek ruang halaman untuk blok 3 tanda tangan (butuh ~66 mm)
-    if (y + 66 > pageHeight - 12) {
+    // Fallback jika catatan luar biasa panjang melebihi 1 halaman penuh
+    if (y + sigBlockHeight > usableBottom) {
       doc.addPage();
       y = 20;
     }

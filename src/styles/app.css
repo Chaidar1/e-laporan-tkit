@@ -1173,6 +1173,11 @@ html[data-simple-mode='true'] .hide-in-simple {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  .report-closing-group {
+    display: block;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
   .semester-signature-block {
     page-break-inside: avoid;
     break-inside: avoid;

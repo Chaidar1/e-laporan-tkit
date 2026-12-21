@@ -345,41 +345,43 @@ export function ReportPrintDocument({
         </div>
         {teacherOnly && <TeacherOnlyFootnote />}
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: teacherOnly ? '1fr' : '1fr 1fr',
-            gap: 12,
-            marginBottom: 22,
-          }}
-        >
-          <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
-            <div style={{ fontWeight: 800, marginBottom: 4 }}>
-              Catatan Refleksi Sekolah{teacherNote && teacherNoteBy ? ` (${teacherNoteBy})` : ''}
-            </div>
-            <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
-              {teacherNote || 'Belum ada catatan refleksi semester dari guru.'}
-            </div>
-          </div>
-          {!teacherOnly && (
+        <div className="report-closing-group">
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: teacherOnly ? '1fr' : '1fr 1fr',
+              gap: 12,
+              marginBottom: 22,
+            }}
+          >
             <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
-              <div style={{ fontWeight: 800, marginBottom: 4 }}>Catatan Refleksi Orang Tua / Wali</div>
+              <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                Catatan Refleksi Sekolah{teacherNote && teacherNoteBy ? ` (${teacherNoteBy})` : ''}
+              </div>
               <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
-                {parentNote || 'Belum ada catatan refleksi semester dari wali murid.'}
+                {teacherNote || 'Belum ada catatan refleksi semester dari guru.'}
               </div>
             </div>
-          )}
-        </div>
+            {!teacherOnly && (
+              <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px' }}>
+                <div style={{ fontWeight: 800, marginBottom: 4 }}>Catatan Refleksi Orang Tua / Wali</div>
+                <div style={{ minHeight: 42, whiteSpace: 'pre-wrap' }}>
+                  {parentNote || 'Belum ada catatan refleksi semester dari wali murid.'}
+                </div>
+              </div>
+            )}
+          </div>
 
-        <PrintSignatures
-          schoolName={schoolName}
-          student={student}
-          teacherSignName={teacherSignName}
-          principalName={principalName}
-          printDateText={titimangsaText}
-          includePrincipal
-          hideParentSignature={teacherOnly}
-        />
+          <PrintSignatures
+            schoolName={schoolName}
+            student={student}
+            teacherSignName={teacherSignName}
+            principalName={principalName}
+            printDateText={titimangsaText}
+            includePrincipal
+            hideParentSignature={teacherOnly}
+          />
+        </div>
 
         {(() => {
           const teacherPhotos = (Array.isArray(semesterEntry?.teacherPhotos)
@@ -576,24 +578,26 @@ export function ReportPrintDocument({
         </div>
         {teacherOnly && <TeacherOnlyFootnote />}
 
-        <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
-          <div style={{ fontWeight: 800, marginBottom: 4 }}>
-            Catatan {noteText && noteBy ? noteBy : 'Sekolah'}
+        <div className="report-closing-group">
+          <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>
+              Catatan {noteText && noteBy ? noteBy : 'Sekolah'}
+            </div>
+            <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
+              {noteText || 'Belum ada catatan khusus dari guru untuk tanggal ini.'}
+            </div>
           </div>
-          <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
-            {noteText || 'Belum ada catatan khusus dari guru untuk tanggal ini.'}
-          </div>
-        </div>
 
-        <PrintSignatures
-          schoolName={schoolName}
-          student={student}
-          teacherSignName={teacherSignName}
-          principalName={principalName}
-          printDateText={titimangsaText}
-          includePrincipal
-          hideParentSignature={teacherOnly}
-        />
+          <PrintSignatures
+            schoolName={schoolName}
+            student={student}
+            teacherSignName={teacherSignName}
+            principalName={principalName}
+            printDateText={titimangsaText}
+            includePrincipal
+            hideParentSignature={teacherOnly}
+          />
+        </div>
       </div>
     );
   }
@@ -676,24 +680,26 @@ export function ReportPrintDocument({
         </div>
         {teacherOnly && <TeacherOnlyFootnote />}
 
-        <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
-          <div style={{ fontWeight: 800, marginBottom: 4 }}>
-            Catatan {activeNoteText && activeNoteAuthor ? activeNoteAuthor : 'Sekolah'}
+        <div className="report-closing-group">
+          <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>
+              Catatan {activeNoteText && activeNoteAuthor ? activeNoteAuthor : 'Sekolah'}
+            </div>
+            <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
+              {activeNoteText || 'Belum ada catatan dari guru untuk saat ini.'}
+            </div>
           </div>
-          <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
-            {activeNoteText || 'Belum ada catatan dari guru untuk saat ini.'}
-          </div>
-        </div>
 
-        <PrintSignatures
-          schoolName={schoolName}
-          student={student}
-          teacherSignName={teacherSignName}
-          principalName={principalName}
-          printDateText={titimangsaText}
-          includePrincipal
-          hideParentSignature={teacherOnly}
-        />
+          <PrintSignatures
+            schoolName={schoolName}
+            student={student}
+            teacherSignName={teacherSignName}
+            principalName={principalName}
+            printDateText={titimangsaText}
+            includePrincipal
+            hideParentSignature={teacherOnly}
+          />
+        </div>
       </div>
     );
   }
@@ -759,24 +765,26 @@ export function ReportPrintDocument({
       </div>
       {teacherOnly && <TeacherOnlyFootnote />}
 
-      <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
-        <div style={{ fontWeight: 800, marginBottom: 4 }}>
-          Catatan {activeNoteText && activeNoteAuthor ? activeNoteAuthor : 'Sekolah'}
+      <div className="report-closing-group">
+        <div style={{ border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginBottom: 20 }}>
+          <div style={{ fontWeight: 800, marginBottom: 4 }}>
+            Catatan {activeNoteText && activeNoteAuthor ? activeNoteAuthor : 'Sekolah'}
+          </div>
+          <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
+            {activeNoteText || 'Belum ada catatan dari guru untuk saat ini.'}
+          </div>
         </div>
-        <div style={{ minHeight: 34, whiteSpace: 'pre-wrap' }}>
-          {activeNoteText || 'Belum ada catatan dari guru untuk saat ini.'}
-        </div>
-      </div>
 
-      <PrintSignatures
-        schoolName={schoolName}
-        student={student}
-        teacherSignName={teacherSignName}
-        principalName={principalName}
-        printDateText={titimangsaText}
-        includePrincipal
-        hideParentSignature={teacherOnly}
-      />
+        <PrintSignatures
+          schoolName={schoolName}
+          student={student}
+          teacherSignName={teacherSignName}
+          principalName={principalName}
+          printDateText={titimangsaText}
+          includePrincipal
+          hideParentSignature={teacherOnly}
+        />
+      </div>
     </div>
   );
 }

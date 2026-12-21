@@ -415,7 +415,7 @@ async function getAuthorizedStudent(session, studentId) {
 
 async function getTeacher(teacherId) {
   const { rows } = await query(
-    `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn
+    `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
      FROM teachers t
      JOIN schools sc ON sc.id = t.school_id
      WHERE t.id = $1`,
@@ -426,7 +426,7 @@ async function getTeacher(teacherId) {
 
 async function getAdmin(adminId) {
   const { rows } = await query(
-    `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn
+    `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
      FROM admins a
      JOIN schools sc ON sc.id = a.school_id
      WHERE a.id = $1`,
@@ -1174,7 +1174,7 @@ async function handleLogin(req, res) {
 
   if (role === 'admin') {
     const { rows } = await query(
-      `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn
+      `SELECT a.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
        FROM admins a
        JOIN schools sc ON sc.id = a.school_id
        WHERE a.phone = $1`,
@@ -1199,13 +1199,17 @@ async function handleLogin(req, res) {
         fullName: admin.full_name,
         phone: admin.phone,
       },
-      school: { name: admin.school_name, npsn: admin.school_npsn },
+      school: {
+        name: admin.school_name,
+        npsn: admin.school_npsn,
+        dailyReminderEnabled: Boolean(admin.school_daily_reminder_enabled),
+      },
     });
   }
 
   if (role === 'teacher' || role === 'principal') {
     const { rows } = await query(
-      `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn
+      `SELECT t.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
        FROM teachers t
        JOIN schools sc ON sc.id = t.school_id
        WHERE t.phone = $1`,
@@ -1236,12 +1240,13 @@ async function handleLogin(req, res) {
         name: teacher.school_name,
         npsn: teacher.school_npsn,
         classGroup: teacher.class_group || '',
+        dailyReminderEnabled: Boolean(teacher.school_daily_reminder_enabled),
       },
     });
   }
 
   const { rows } = await query(
-    `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn
+    `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
      FROM students s
      JOIN schools sc ON sc.id = s.school_id
      WHERE s.phone = $1`,
@@ -1267,7 +1272,12 @@ async function handleLogin(req, res) {
       classGroup: student.class_group,
       phone: student.phone,
     },
-    school: { name: student.school_name, npsn: student.school_npsn, classGroup: student.class_group },
+    school: {
+      name: student.school_name,
+      npsn: student.school_npsn,
+      classGroup: student.class_group,
+      dailyReminderEnabled: Boolean(student.school_daily_reminder_enabled),
+    },
   });
 }
 
@@ -1378,6 +1388,7 @@ async function handleBootstrap(req, res) {
       school: {
         name: admin.school_name,
         npsn: admin.school_npsn,
+        dailyReminderEnabled: Boolean(admin.school_daily_reminder_enabled),
       },
       teacherName: admin.name,
       principalName,
@@ -1393,7 +1404,7 @@ async function handleBootstrap(req, res) {
 
   if (session.role === 'parent') {
     const { rows } = await query(
-      `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn
+      `SELECT s.*, sc.name AS school_name, sc.npsn AS school_npsn, sc.daily_reminder_enabled AS school_daily_reminder_enabled
        FROM students s
        JOIN schools sc ON sc.id = s.school_id
        WHERE s.id = $1`,
@@ -1447,6 +1458,7 @@ async function handleBootstrap(req, res) {
         name: student.school_name,
         npsn: student.school_npsn,
         classGroup: student.class_group,
+        dailyReminderEnabled: Boolean(student.school_daily_reminder_enabled),
       },
       teacherName,
       principalName,
@@ -1510,6 +1522,7 @@ async function handleBootstrap(req, res) {
       name: teacher.school_name,
       npsn: teacher.school_npsn,
       classGroup: teacher.class_group,
+      dailyReminderEnabled: Boolean(teacher.school_daily_reminder_enabled),
     },
     teacherName: teacher.name,
     teacherFullName: teacher.full_name || teacher.name,
@@ -2181,6 +2194,32 @@ async function handleAdminUpdateAccount(req, res, accountType, id) {
   return sendJson(res, 200, { ok: true, student: toSafeStudent(rows[0]) });
 }
 
+async function handleAdminUpdateSchoolSettings(req, res) {
+  const { admin } = await requireAdmin(req);
+  const body = await readJsonBody(req);
+  if (typeof body.dailyReminderEnabled !== 'boolean') {
+    throw new HttpError(400, 'Nilai pengaturan pengingat harian tidak valid.');
+  }
+
+  const { rows } = await query(
+    `UPDATE schools
+     SET daily_reminder_enabled = $1
+     WHERE id = $2
+     RETURNING id, name, npsn, daily_reminder_enabled`,
+    [body.dailyReminderEnabled, admin.school_id]
+  );
+  if (rows.length === 0) throw new HttpError(404, 'Data sekolah tidak ditemukan.');
+  const sc = rows[0];
+  return sendJson(res, 200, {
+    ok: true,
+    school: {
+      name: sc.name,
+      npsn: sc.npsn,
+      dailyReminderEnabled: Boolean(sc.daily_reminder_enabled),
+    },
+  });
+}
+
 async function handleAdminDeleteAccount(req, res, accountType, id) {
   const { session, admin } = await requireAdmin(req);
   if (!['teacher', 'parent', 'admin', 'principal'].includes(accountType) || !id) {
@@ -2463,6 +2502,10 @@ export async function handleRequest(req, res) {
       if (pathname.startsWith('/api/students/') && req.method === 'PATCH') {
         const studentId = decodeURIComponent(pathname.split('/').pop() || '');
         return await handleUpdateStudent(req, res, studentId);
+      }
+
+      if (pathname === '/api/admin/school-settings' && req.method === 'PATCH') {
+        return await handleAdminUpdateSchoolSettings(req, res);
       }
 
       if (pathname === '/api/admin/accounts' && req.method === 'POST') {

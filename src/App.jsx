@@ -772,6 +772,28 @@ export function App() {
     }
   };
 
+  const handleAdminUpdateSchoolSettings = async ({ dailyReminderEnabled }) => {
+    try {
+      mutationVersionRef.current += 1;
+      const res = await api.adminUpdateSchoolSettings(session.token, {
+        dailyReminderEnabled: Boolean(dailyReminderEnabled),
+      });
+      if (res.school) {
+        setBoot((p) => ({ ...p, school: { ...(p.school || {}), ...res.school } }));
+      }
+      showToast(
+        dailyReminderEnabled
+          ? 'Pengingat Lembut Harian diaktifkan untuk seluruh Wali Murid.'
+          : 'Pengingat Lembut Harian disembunyikan dari akun Wali Murid.'
+      );
+      return res;
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      else showToast(err.message || 'Gagal menyimpan pengaturan pengingat sekolah.');
+      throw err;
+    }
+  };
+
   const isAdminRoute = pathname.replace(/\/+$/, '') === '/login/admin';
 
   // -------------------------------------------------------------------------
@@ -906,6 +928,7 @@ export function App() {
             <ProfileSettingsPage
               user={user}
               school={boot.school}
+              onUpdateSchoolSettings={handleAdminUpdateSchoolSettings}
               onChangePin={handleChangeOwnPin}
               onOpenUDL={handleOpenUDL}
               onOpenGuide={handleOpenGuide}
@@ -930,6 +953,7 @@ export function App() {
               onCreateStudent={handleAdminCreateStudent}
               onUpdateStudent={handleAdminUpdateStudent}
               onDeleteStudent={handleAdminDeleteStudent}
+              onUpdateSchoolSettings={handleAdminUpdateSchoolSettings}
             />
           );
         }
@@ -979,6 +1003,7 @@ export function App() {
           page = student ? (
             <ParentHomePage
               user={user}
+              school={boot.school}
               student={student}
               teacherName={boot.teacherName}
               reports={boot.reports}

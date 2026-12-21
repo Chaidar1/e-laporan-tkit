@@ -4,12 +4,18 @@ import { AppIcon } from '../components/Icons';
 import { PWAInstallCard } from '../components/PWAInstallCard';
 import { useUDL } from '../context/UDLContext';
 import { generateGuidePdf } from '../utils/guidePdf';
+import {
+  downloadReminderCalendarIcs,
+  getNotificationPermissionState,
+  requestBrowserNotificationPermission,
+} from '../utils/dailyReminder';
 
 export function ProfileSettingsPage({
   user,
   school,
   student,
   onUpdateReminder,
+  onUpdateSchoolSettings,
   onChangePin,
   onOpenUDL,
   onOpenGuide,
@@ -19,6 +25,9 @@ export function ProfileSettingsPage({
   const [remEnabled, setRemEnabled] = useState(student?.reminderEnabled ?? true);
   const [remTime, setRemTime] = useState(student?.reminderTime || '19:30');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [notifPerm, setNotifPerm] = useState(getNotificationPermissionState);
+  const [calendarNotice, setCalendarNotice] = useState('');
+  const [togglingSchoolReminder, setTogglingSchoolReminder] = useState(false);
 
   const [pinOpen, setPinOpen] = useState(false);
   const [currentPin, setCurrentPin] = useState('');
@@ -598,7 +607,58 @@ export function ProfileSettingsPage({
         </div>
       )}
 
-      {student && (
+      {user.role === 'admin' && onUpdateSchoolSettings && (
+        <div className="card-surface" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                Aktifkan Pengingat Lembut Harian
+              </div>
+              <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.4, marginTop: 2 }}>
+                {school?.dailyReminderEnabled
+                  ? 'Aktif di akun Wali Murid (banner Beranda, notifikasi browser, dan tombol Kalender HP .ics).'
+                  : 'Disembunyikan dari akun Wali Murid (cocok saat fokus pengisian Rekap Semester).'}
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(school?.dailyReminderEnabled)}
+              aria-label="Aktifkan Pengingat Lembut Harian"
+              disabled={togglingSchoolReminder}
+              onClick={async () => {
+                setTogglingSchoolReminder(true);
+                try {
+                  await onUpdateSchoolSettings({
+                    dailyReminderEnabled: !school?.dailyReminderEnabled,
+                  });
+                } finally {
+                  setTogglingSchoolReminder(false);
+                }
+              }}
+              className="udl-switch"
+              style={{
+                color: school?.dailyReminderEnabled ? 'var(--primary-deep)' : 'var(--text-muted)',
+                opacity: togglingSchoolReminder ? 0.65 : 1,
+                flex: 'none',
+              }}
+            >
+              <span>{school?.dailyReminderEnabled ? 'On' : 'Off'}</span>
+              <span
+                className="udl-switch-track"
+                style={{ background: school?.dailyReminderEnabled ? 'var(--primary)' : '#6B7280' }}
+              >
+                <span
+                  className="udl-switch-thumb"
+                  style={{ left: school?.dailyReminderEnabled ? 25 : 3 }}
+                />
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {student && school?.dailyReminderEnabled && (
         <div className="card-surface" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div>
@@ -624,32 +684,99 @@ export function ProfileSettingsPage({
           </div>
 
           {remEnabled && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <label htmlFor="rem-time" style={{ fontSize: '0.875rem', fontWeight: 700 }}>
-                Jam pengingat:
-              </label>
-              <input
-                id="rem-time"
-                type="time"
-                value={remTime}
-                onChange={(e) => handleSaveReminder(remEnabled, e.target.value)}
-                style={{
-                  height: 44,
-                  borderRadius: 12,
-                  border: '2px solid var(--border-input)',
-                  padding: '0 12px',
-                  fontSize: '0.9375rem',
-                  fontWeight: 800,
-                  background: 'var(--bg-card)',
-                  color: 'var(--text-main)',
-                }}
-              />
-              {savedNotice && (
-                <span style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary)' }}>
-                  Tersimpan!
-                </span>
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <label htmlFor="rem-time" style={{ fontSize: '0.875rem', fontWeight: 700 }}>
+                  Jam pengingat:
+                </label>
+                <input
+                  id="rem-time"
+                  type="time"
+                  value={remTime}
+                  onChange={(e) => handleSaveReminder(remEnabled, e.target.value)}
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    border: '2px solid var(--border-input)',
+                    padding: '0 12px',
+                    fontSize: '0.9375rem',
+                    fontWeight: 800,
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                  }}
+                />
+                {savedNotice && (
+                  <span style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary)' }}>
+                    Tersimpan!
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadReminderCalendarIcs({
+                      studentName: student.name,
+                      reminderTime: remTime,
+                      schoolName: school?.name,
+                    });
+                    setCalendarNotice(
+                      `File jadwal (.ics) diunduh! Buka file tersebut lalu pilih Simpan/Tambahkan ke Kalender HP agar berbunyi setiap hari pukul ${remTime} walau aplikasi ditutup.`
+                    );
+                  }}
+                  className="btn-secondary"
+                  style={{ flex: 1, minWidth: 190, minHeight: 44, fontSize: '0.84rem' }}
+                >
+                  <AppIcon name="clock" size={18} />
+                  <span>Tambahkan ke Kalender HP (.ics)</span>
+                </button>
+
+                {notifPerm !== 'unsupported' && notifPerm !== 'granted' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextPerm = await requestBrowserNotificationPermission();
+                      setNotifPerm(nextPerm);
+                    }}
+                    className="btn-pill-outline"
+                    style={{ flex: 1, minWidth: 170, minHeight: 44, borderRadius: 14, fontSize: '0.84rem' }}
+                  >
+                    <AppIcon name="alert" size={17} />
+                    <span>Aktifkan Notifikasi Browser</span>
+                  </button>
+                )}
+              </div>
+
+              {notifPerm === 'granted' && (
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#065F46' }}>
+                  Notifikasi browser aktif ✓ (muncul saat aplikasi terbuka &amp; melewati jam {remTime}).
+                </div>
               )}
-            </div>
+
+              {notifPerm === 'denied' && (
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#92400E' }}>
+                  Izin notifikasi browser diblokir. Gunakan tombol &ldquo;Tambahkan ke Kalender HP (.ics)&rdquo; agar tetap ada alarm harian di HP.
+                </div>
+              )}
+
+              {calendarNotice && (
+                <div
+                  role="status"
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    background: '#ECFDF5',
+                    color: '#065F46',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {calendarNotice}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   HABITS,
   LEVELS,
   PRAISE_TEMPLATES,
   formatLongDatePill,
   getHabitSourceEntry,
+  toDateKey,
 } from '../data/habits';
 import { AppIcon, LevelBars } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
@@ -14,9 +15,19 @@ import {
   HABIT_PHOTO_COMPRESS_OPTS,
   compressImageFile,
 } from '../utils/imageCompression';
+import {
+  dismissReminderForToday,
+  hasBrowserNotificationSentToday,
+  isPastReminderTime,
+  isReminderDismissedToday,
+  markBrowserNotificationSentToday,
+  parseReminderTime,
+  showGentleBrowserNotification,
+} from '../utils/dailyReminder';
 
 export function ParentHomePage({
   user,
+  school,
   student,
   teacherName,
   reports,
@@ -40,6 +51,56 @@ export function ParentHomePage({
   const [avatarError, setAvatarError] = useState('');
   const [saving, setSaving] = useState(false);
   const [simpleIndex, setSimpleIndex] = useState(0);
+  const todayKey = toDateKey(new Date());
+  const [reminderTick, setReminderTick] = useState(() => Date.now());
+  const [reminderDismissed, setReminderDismissed] = useState(() =>
+    isReminderDismissedToday(student.id, todayKey)
+  );
+
+  const schoolReminderFeatureOn = Boolean(school?.dailyReminderEnabled);
+  const reminderTimeInfo = parseReminderTime(student?.reminderTime || '19:30');
+  const todayHabitsData = reports[student.id]?.[todayKey]?.habits || {};
+  const todayParentFilledCount = HABITS.filter(
+    (h) => (getHabitSourceEntry(todayHabitsData, h.id, 'parent')?.level || 0) > 0
+  ).length;
+  const shouldShowGentleReminder = Boolean(
+    schoolReminderFeatureOn &&
+      student?.reminderEnabled &&
+      todayParentFilledCount < 7 &&
+      !reminderDismissed &&
+      isPastReminderTime(reminderTimeInfo.label, new Date(reminderTick))
+  );
+
+  useEffect(() => {
+    setReminderDismissed(isReminderDismissedToday(student.id, todayKey));
+  }, [student.id, todayKey]);
+
+  // Cek jam pengingat setiap 60 detik ketika fitur pengingat diaktifkan oleh Admin & Wali
+  useEffect(() => {
+    if (!schoolReminderFeatureOn || !student?.reminderEnabled) return undefined;
+    const id = setInterval(() => setReminderTick(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, [schoolReminderFeatureOn, student?.reminderEnabled]);
+
+  // Kirim notifikasi browser lokal maksimal 1x per hari jika sudah lewat jam pengingat & izin diberikan
+  useEffect(() => {
+    if (!shouldShowGentleReminder) return;
+    if (hasBrowserNotificationSentToday(student.id, todayKey)) return;
+    showGentleBrowserNotification({
+      studentName: student.name,
+      reminderTime: reminderTimeInfo.label,
+      filledCount: todayParentFilledCount,
+    }).then((sent) => {
+      if (sent) markBrowserNotificationSentToday(student.id, todayKey);
+    });
+  }, [
+    shouldShowGentleReminder,
+    student.id,
+    student.name,
+    todayKey,
+    reminderTimeInfo.label,
+    todayParentFilledCount,
+  ]);
 
   const dictation = useSpeechDictation({
     onResult: (text) => setEditNote((prev) => (prev ? `${prev} ${text}` : text)),
@@ -335,6 +396,83 @@ export function ParentHomePage({
           </div>
         </div>
       </div>
+
+      {/* Banner Pengingat Lembut Harian (muncul hanya jika diaktifkan Admin & Wali, lewat jam pengingat, dan hari ini belum 7/7) */}
+      {shouldShowGentleReminder && (
+        <div
+          role="region"
+          aria-label="Pengingat Lembut Harian"
+          className="card-surface"
+          style={{
+            padding: 14,
+            background:
+              settings.theme === 'contrast'
+                ? '#000000'
+                : settings.theme === 'dark'
+                ? 'var(--bg-card)'
+                : 'linear-gradient(135deg, #FFF7E0 0%, #FFEEDB 100%)',
+            borderColor: settings.theme === 'contrast' ? '#FFFF00' : '#F59E0B',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <span
+              className="paud-icon-badge"
+              style={{ background: '#FDE68A', color: '#92400E', width: 42, height: 42, borderRadius: 14 }}
+            >
+              <AppIcon name="clock" size={22} color="#92400E" />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: settings.theme === 'contrast' ? '#FFFF00' : '#92400E' }}>
+                Pengingat Lembut · Pukul {reminderTimeInfo.label}
+              </div>
+              <div style={{ fontSize: '0.84rem', lineHeight: 1.42, color: 'var(--text-main)', marginTop: 2 }}>
+                Assalamu&apos;alaikum {user.name}, yuk luangkan 1 menit mencatat kebiasaan <strong>{firstName}</strong> hari ini ({todayParentFilledCount}/7 terisi).
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setViewSource('parent');
+                if (dateKey !== todayKey) onChangeDate?.(todayKey);
+                const firstUnfilled =
+                  HABITS.find(
+                    (h) => !(getHabitSourceEntry(todayHabitsData, h.id, 'parent')?.level > 0)
+                  ) || HABITS[0];
+                const existing = getHabitSourceEntry(todayHabitsData, firstUnfilled.id, 'parent');
+                dictation.clearError();
+                setPhotoStatus('');
+                setPhotoError('');
+                setSelectedHabit(firstUnfilled);
+                setModalMode('edit_parent');
+                setEditLevel(existing?.level || 0);
+                setEditNote(existing?.note || '');
+                setEditPhoto(existing?.photo || '');
+              }}
+              className="btn-primary"
+              style={{ flex: 1.3, minHeight: 44, fontSize: '0.875rem' }}
+            >
+              Isi Sekarang
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                dismissReminderForToday(student.id, todayKey);
+                setReminderDismissed(true);
+              }}
+              className="btn-secondary"
+              style={{ flex: 1, minHeight: 44, fontSize: '0.84rem' }}
+            >
+              Ingatkan Besok
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Pemisah Jelas: Catatan Rumah (Wali) vs Dari Sekolah (Guru) */}
       <div

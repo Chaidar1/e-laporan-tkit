@@ -114,7 +114,7 @@ const PARENT_GUIDE_SECTIONS = [
     bullets: [
       'Ketuk ikon Speaker di setiap halaman untuk mendengarkan panduan suara dari karakter maskot TK IT Ar-Rahman Al-Ikhlas.',
       'Di menu "Profil" -> "Tampilan & Aksesibilitas (UDL)", Ayah/Bunda dapat memperbesar huruf, memilih Mode Sederhana (1 kebiasaan per layar), tema Terang/Gelap/Kontras Tinggi, atau bahasa Indonesia / Basa Sunda.',
-      'Aktifkan "Pengingat Lembut Harian" sesuai jam luang keluarga, dan ganti PIN pribadi di menu "Profil" -> "Ubah PIN Masuk (6 Angka)". Jika lupa PIN atau ada kendala, silakan hubungi Wali Kelas.',
+      'Bila fitur Pengingat Lembut Harian diaktifkan oleh sekolah, Ayah/Bunda dapat mengatur jam pengingat sendiri & menambahkannya ke Kalender HP (.ics). Ganti PIN pribadi kapan saja di menu "Profil" -> "Ubah PIN Masuk (6 Angka)". Jika lupa PIN atau ada kendala, silakan hubungi Wali Kelas.',
     ],
   },
 ];

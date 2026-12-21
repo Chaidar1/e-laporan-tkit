@@ -21,8 +21,10 @@ export function AdminDashboardPage({
   onCreateStudent,
   onUpdateStudent,
   onDeleteStudent,
+  onUpdateSchoolSettings,
 }) {
   const { speak } = useUDL();
+  const [togglingSchoolReminder, setTogglingSchoolReminder] = useState(false);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'teacher' | 'parent' | 'admin'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
@@ -450,6 +452,57 @@ export function AdminDashboardPage({
               </div>
             </button>
           </div>
+
+          {onUpdateSchoolSettings && (
+            <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                    Aktifkan Pengingat Lembut Harian
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4, marginTop: 2 }}>
+                    {school?.dailyReminderEnabled
+                      ? 'Aktif di akun Wali Murid (banner Beranda, notifikasi browser, dan tombol Kalender HP .ics).'
+                      : 'Disembunyikan dari akun Wali Murid (cocok saat sedang fokus pengisian Rekap Semester).'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(school?.dailyReminderEnabled)}
+                  aria-label="Aktifkan Pengingat Lembut Harian untuk Wali Murid"
+                  disabled={togglingSchoolReminder}
+                  onClick={async () => {
+                    setTogglingSchoolReminder(true);
+                    try {
+                      await onUpdateSchoolSettings({
+                        dailyReminderEnabled: !school?.dailyReminderEnabled,
+                      });
+                    } finally {
+                      setTogglingSchoolReminder(false);
+                    }
+                  }}
+                  className="udl-switch"
+                  style={{
+                    color: school?.dailyReminderEnabled ? 'var(--primary-deep)' : 'var(--text-muted)',
+                    opacity: togglingSchoolReminder ? 0.65 : 1,
+                    flex: 'none',
+                  }}
+                >
+                  <span>{school?.dailyReminderEnabled ? 'On' : 'Off'}</span>
+                  <span
+                    className="udl-switch-track"
+                    style={{ background: school?.dailyReminderEnabled ? 'var(--primary)' : '#6B7280' }}
+                  >
+                    <span
+                      className="udl-switch-thumb"
+                      style={{ left: school?.dailyReminderEnabled ? 25 : 3 }}
+                    />
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
 
           <button type="button" onClick={handleExportCsv} className="btn-secondary">
             <AppIcon name="download" size={20} />

@@ -129,4 +129,6 @@ export const api = {
     request(`/api/admin/students/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token),
   adminDeleteStudent: (token, id) =>
     request(`/api/admin/students/${id}`, { method: 'DELETE' }, token),
+  adminUpdateSchoolSettings: (token, payload) =>
+    request('/api/admin/school-settings', { method: 'PATCH', body: JSON.stringify(payload) }, token),
 };

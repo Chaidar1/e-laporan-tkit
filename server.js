@@ -520,11 +520,12 @@ async function getDayEntry(client, studentId, dateKey) {
   };
 }
 
-async function buildReports(studentIds) {
+async function buildReports(studentIds, { includePhotos = true } = {}) {
   const reports = {};
   for (const sid of studentIds) reports[sid] = {};
   if (studentIds.length === 0) return reports;
 
+  const photoSelect = includePhotos ? 'rh.photo,' : "'' AS photo,";
   const { rows } = await query(
     `SELECT dr.student_id,
             to_char(dr.date, 'YYYY-MM-DD') AS date_key,
@@ -535,7 +536,7 @@ async function buildReports(studentIds) {
             rh.source,
             rh.level,
             rh.note,
-            rh.photo,
+            ${photoSelect}
             rh.filled_by,
             rh.updated_at AS habit_updated_at
      FROM day_reports dr
@@ -1237,13 +1238,17 @@ async function handleBootstrap(req, res) {
       [admin.school_id]
     );
     const studentsRes = await query(
-      'SELECT * FROM students WHERE school_id = $1 ORDER BY class_group ASC, name ASC',
+      `SELECT id, school_id, name, initials, class_group, parent_name, phone, abg, afg,
+              '' AS photo, attention, is_active, reminder_time, reminder_enabled
+       FROM students
+       WHERE school_id = $1
+       ORDER BY class_group ASC, name ASC`,
       [admin.school_id]
     );
     const students = studentsRes.rows.map(toSafeStudent);
     const studentIds = students.map((s) => s.id);
-    const reports = await buildReports(studentIds);
-    const semesterReports = await buildSemesterReports(studentIds);
+    // Panel Admin hanya butuh status pengisian harian (tanpa base64 foto) agar muat cepat (< 1 detik)
+    const reports = await buildReports(studentIds, { includePhotos: false });
     const principalName = await getActivePrincipalName(admin.school_id);
 
     return sendJson(res, 200, {
@@ -1258,7 +1263,7 @@ async function handleBootstrap(req, res) {
       admins: adminsRes.rows.map(toSafeAdmin),
       students,
       reports,
-      semesterReports,
+      semesterReports: {},
       messages: [],
     });
   }

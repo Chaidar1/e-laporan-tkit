@@ -136,6 +136,7 @@ export function App() {
   }, [activeTab, boot.messages, session?.user?.id]);
 
   const toastTimer = useRef(null);
+  const mutationVersionRef = useRef(0);
   const showToast = useCallback((message) => {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -200,9 +201,13 @@ export function App() {
     (async () => {
       setLoading(true);
       setLoadError('');
+      const startVersion = mutationVersionRef.current;
       try {
         const data = await api.bootstrap(session.token);
         if (cancelled) return;
+        // Jika pengguna sudah melakukan perubahan (mis. edit nomor HP/akun) saat bootstrap masih berjalan,
+        // jangan timpa data terbaru di layar dengan respons bootstrap lama.
+        if (mutationVersionRef.current !== startVersion) return;
         const next = normalizeBootstrap(data);
         setBoot(next);
         setCachedData({ ownerId: session.user.id, ...next });
@@ -444,6 +449,7 @@ export function App() {
 
   const handleSaveHabit = async (item) => {
     if (!session?.token) return;
+    mutationVersionRef.current += 1;
     const payload = { ...item, filledBy: session.user.name };
     applyLocalDayEntry(payload);
 
@@ -563,6 +569,7 @@ export function App() {
 
   const handleSaveSemesterReport = async (payload) => {
     if (!session?.token) return false;
+    mutationVersionRef.current += 1;
     try {
       const result = await api.saveSemesterReport(session.token, payload);
       if (result.semesterEntry) {
@@ -666,65 +673,101 @@ export function App() {
   const handleOpenGuide = () => setShowGuide(true);
 
   const handleAdminCreateAccount = async (payload) => {
-    const res = await api.adminCreateAccount(session.token, payload);
-    if (res.account) {
-      if (payload.accountType === 'admin') {
-        setBoot((p) => ({ ...p, admins: [...p.admins, res.account] }));
-      } else if (payload.accountType === 'teacher' || payload.accountType === 'principal') {
-        setBoot((p) => ({ ...p, teachers: [...p.teachers, res.account] }));
+    try {
+      mutationVersionRef.current += 1;
+      const res = await api.adminCreateAccount(session.token, payload);
+      if (res.account) {
+        if (payload.accountType === 'admin') {
+          setBoot((p) => ({ ...p, admins: [...p.admins, res.account] }));
+        } else if (payload.accountType === 'teacher' || payload.accountType === 'principal') {
+          setBoot((p) => ({ ...p, teachers: [...p.teachers, res.account] }));
+        }
+      } else if (res.student) {
+        setBoot((p) => ({ ...p, students: [...p.students, res.student] }));
       }
-    } else if (res.student) {
-      setBoot((p) => ({ ...p, students: [...p.students, res.student] }));
+      showToast('Akun baru berhasil dibuat.');
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      throw err;
     }
-    showToast('Akun baru berhasil dibuat.');
   };
 
   const handleAdminUpdateAccount = async (accountType, id, patch) => {
-    const res = await api.adminUpdateAccount(session.token, accountType, id, patch);
-    if (res.account) {
-      if (accountType === 'admin') {
-        setBoot((p) => ({ ...p, admins: p.admins.map((a) => (a.id === id ? res.account : a)) }));
-      } else if (accountType === 'teacher' || accountType === 'principal') {
-        setBoot((p) => ({ ...p, teachers: p.teachers.map((t) => (t.id === id ? res.account : t)) }));
+    try {
+      mutationVersionRef.current += 1;
+      const res = await api.adminUpdateAccount(session.token, accountType, id, patch);
+      if (res.account) {
+        if (accountType === 'admin') {
+          setBoot((p) => ({ ...p, admins: p.admins.map((a) => (a.id === id ? res.account : a)) }));
+        } else if (accountType === 'teacher' || accountType === 'principal') {
+          setBoot((p) => ({ ...p, teachers: p.teachers.map((t) => (t.id === id ? res.account : t)) }));
+        }
+      } else if (res.student) {
+        setBoot((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? res.student : s)) }));
       }
-    } else if (res.student) {
-      setBoot((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? res.student : s)) }));
+      showToast('Perubahan akun berhasil disimpan.');
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      throw err;
     }
-    showToast('Perubahan akun berhasil disimpan.');
   };
 
   const handleAdminDeleteAccount = async (accountType, id) => {
-    await api.adminDeleteAccount(session.token, accountType, id);
-    if (accountType === 'admin') {
-      setBoot((p) => ({ ...p, admins: p.admins.filter((a) => a.id !== id) }));
-    } else if (accountType === 'teacher' || accountType === 'principal') {
-      setBoot((p) => ({ ...p, teachers: p.teachers.filter((t) => t.id !== id) }));
-    } else {
-      setBoot((p) => ({ ...p, students: p.students.filter((s) => s.id !== id) }));
+    try {
+      mutationVersionRef.current += 1;
+      await api.adminDeleteAccount(session.token, accountType, id);
+      if (accountType === 'admin') {
+        setBoot((p) => ({ ...p, admins: p.admins.filter((a) => a.id !== id) }));
+      } else if (accountType === 'teacher' || accountType === 'principal') {
+        setBoot((p) => ({ ...p, teachers: p.teachers.filter((t) => t.id !== id) }));
+      } else {
+        setBoot((p) => ({ ...p, students: p.students.filter((s) => s.id !== id) }));
+      }
+      showToast('Akun berhasil dihapus.');
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      throw err;
     }
-    showToast('Akun berhasil dihapus.');
   };
 
   const handleAdminCreateStudent = async (payload) => {
-    const res = await api.adminCreateStudent(session.token, payload);
-    if (res.student) {
-      setBoot((p) => ({ ...p, students: [...p.students, res.student] }));
+    try {
+      mutationVersionRef.current += 1;
+      const res = await api.adminCreateStudent(session.token, payload);
+      if (res.student) {
+        setBoot((p) => ({ ...p, students: [...p.students, res.student] }));
+      }
+      showToast('Data siswa baru berhasil ditambahkan.');
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      throw err;
     }
-    showToast('Data siswa baru berhasil ditambahkan.');
   };
 
   const handleAdminUpdateStudent = async (id, patch) => {
-    const res = await api.adminUpdateStudent(session.token, id, patch);
-    if (res.student) {
-      setBoot((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? res.student : s)) }));
+    try {
+      mutationVersionRef.current += 1;
+      const res = await api.adminUpdateStudent(session.token, id, patch);
+      if (res.student) {
+        setBoot((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? res.student : s)) }));
+      }
+      showToast('Data siswa berhasil diperbarui.');
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      throw err;
     }
-    showToast('Data siswa berhasil diperbarui.');
   };
 
   const handleAdminDeleteStudent = async (id) => {
-    await api.adminDeleteStudent(session.token, id);
-    setBoot((p) => ({ ...p, students: p.students.filter((s) => s.id !== id) }));
-    showToast('Data siswa berhasil dihapus.');
+    try {
+      mutationVersionRef.current += 1;
+      await api.adminDeleteStudent(session.token, id);
+      setBoot((p) => ({ ...p, students: p.students.filter((s) => s.id !== id) }));
+      showToast('Data siswa berhasil dihapus.');
+    } catch (err) {
+      if (err.status === 401) expireSession();
+      throw err;
+    }
   };
 
   const isAdminRoute = pathname.replace(/\/+$/, '') === '/login/admin';

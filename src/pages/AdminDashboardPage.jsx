@@ -882,8 +882,14 @@ export function AdminDashboardPage({
               <input
                 required
                 type="tel"
+                inputMode="numeric"
                 value={accountModal.data.phone}
-                onChange={(e) => setAccountModal((m) => ({ ...m, data: { ...m.data, phone: e.target.value } }))}
+                onChange={(e) =>
+                  setAccountModal((m) => ({
+                    ...m,
+                    data: { ...m.data, phone: e.target.value.replace(/\D/g, '').slice(0, 15) },
+                  }))
+                }
                 placeholder="08xxxxxxxxxx"
                 style={{ height: 46, borderRadius: 12, border: '2px solid var(--border-input)', padding: '0 12px' }}
               />
@@ -913,7 +919,18 @@ export function AdminDashboardPage({
             </div>
 
             {formError && (
-              <div style={{ padding: 10, borderRadius: 10, background: '#FEE2E2', color: '#991B1B', fontWeight: 700, fontSize: '0.875rem' }}>
+              <div
+                role="alert"
+                style={{
+                  padding: 10,
+                  borderRadius: 10,
+                  background: '#FEE2E2',
+                  border: '1.5px solid #DC2626',
+                  color: '#991B1B',
+                  fontWeight: 700,
+                  fontSize: '0.875rem',
+                }}
+              >
                 {formError}
               </div>
             )}
@@ -978,8 +995,14 @@ export function AdminDashboardPage({
               <input
                 required
                 type="tel"
+                inputMode="numeric"
                 value={studentModal.data.phone}
-                onChange={(e) => setStudentModal((m) => ({ ...m, data: { ...m.data, phone: e.target.value } }))}
+                onChange={(e) =>
+                  setStudentModal((m) => ({
+                    ...m,
+                    data: { ...m.data, phone: e.target.value.replace(/\D/g, '').slice(0, 15) },
+                  }))
+                }
                 style={{ height: 46, borderRadius: 12, border: '2px solid var(--border-input)', padding: '0 12px' }}
               />
             </div>
@@ -1016,7 +1039,18 @@ export function AdminDashboardPage({
             </label>
 
             {formError && (
-              <div style={{ padding: 10, borderRadius: 10, background: '#FEE2E2', color: '#991B1B', fontWeight: 700, fontSize: '0.875rem' }}>
+              <div
+                role="alert"
+                style={{
+                  padding: 10,
+                  borderRadius: 10,
+                  background: '#FEE2E2',
+                  border: '1.5px solid #DC2626',
+                  color: '#991B1B',
+                  fontWeight: 700,
+                  fontSize: '0.875rem',
+                }}
+              >
                 {formError}
               </div>
             )}

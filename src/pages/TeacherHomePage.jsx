@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   HABITS,
   formatShortDateId,
@@ -6,11 +6,18 @@ import {
   getSemesterInfo,
   getSemesterOptions,
 } from '../data/habits';
+import {
+  buildSemesterTrackingData,
+  buildSemesterTrackingWhatsAppText,
+  downloadSemesterTrackingCsv,
+  generateSemesterTrackingPdf,
+} from '../utils/semesterTrackingExport';
 import { AppIcon } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
 export function TeacherHomePage({
   user,
+  school,
   students,
   reports,
   semesterReports = {},
@@ -35,6 +42,14 @@ export function TeacherHomePage({
   const [batchResult, setBatchResult] = useState(null); // { okCount, teacherOnlyCount, skippedCount, failMsg }
   const [showBatchConfirm, setShowBatchConfirm] = useState(false);
   const [showBatchReconfirmList, setShowBatchReconfirmList] = useState(false);
+  const [exportingTrackingPdf, setExportingTrackingPdf] = useState(false);
+  const [trackingFeedback, setTrackingFeedback] = useState('');
+
+  useEffect(() => {
+    if (mode !== 'semester' && (filter === 'parent_incomplete' || filter === 'teacher_incomplete')) {
+      setFilter('all');
+    }
+  }, [mode, filter]);
 
   const availableClasses = useMemo(() => {
     const set = new Set();
@@ -181,6 +196,81 @@ export function TeacherHomePage({
     await runBatchArchive({ includeTeacherOnly: false });
   };
 
+  const trackingData = useMemo(
+    () =>
+      buildSemesterTrackingData({
+        students: scopedStudents,
+        semesterReports,
+        semesterKey,
+      }),
+    [scopedStudents, semesterReports, semesterKey]
+  );
+
+  const trackingScopeLabel =
+    availableClasses.length > 1
+      ? classFilter === 'all'
+        ? 'Semua Kelas'
+        : classFilter
+      : user.classGroup || scopedStudents[0]?.classGroup || 'Semua Kelas';
+
+  const handleDownloadTrackingPdf = async () => {
+    if (exportingTrackingPdf) return;
+    setExportingTrackingPdf(true);
+    setTrackingFeedback('');
+    try {
+      const res = await generateSemesterTrackingPdf({
+        school,
+        students: scopedStudents,
+        semesterReports,
+        semesterKey,
+        scopeLabel: trackingScopeLabel,
+      });
+      res.download();
+      setTrackingFeedback(`PDF rekap tracking (${res.fileName}) berhasil diunduh.`);
+    } catch (err) {
+      setTrackingFeedback(err?.message || 'Gagal membuat PDF rekap tracking.');
+    } finally {
+      setExportingTrackingPdf(false);
+    }
+  };
+
+  const handleDownloadTrackingCsv = () => {
+    const res = downloadSemesterTrackingCsv({
+      students: scopedStudents,
+      semesterReports,
+      semesterKey,
+      scopeLabel: trackingScopeLabel,
+    });
+    setTrackingFeedback(`File Excel/CSV (${res.fileName}) berhasil diunduh.`);
+  };
+
+  const handleCopyTrackingWhatsApp = async () => {
+    const text = buildSemesterTrackingWhatsAppText({
+      school,
+      students: scopedStudents,
+      semesterReports,
+      semesterKey,
+      scopeLabel: trackingScopeLabel,
+    });
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setTrackingFeedback('Teks rekap tracking siap kirim WhatsApp berhasil disalin!');
+    } catch {
+      setTrackingFeedback('Gagal menyalin otomatis. Silakan gunakan tombol Unduh PDF atau CSV.');
+    }
+  };
+
   const totalCount = scopedStudents.length;
   const completeCount = studentSummaries.filter((x) => x.statusType === 'complete').length;
   const incompleteCount = totalCount - completeCount;
@@ -189,6 +279,8 @@ export function TeacherHomePage({
 
   const filteredList = useMemo(() => {
     if (filter === 'incomplete') return studentSummaries.filter((x) => x.statusType !== 'complete');
+    if (filter === 'teacher_incomplete') return studentSummaries.filter((x) => x.teacherFilled < 7);
+    if (filter === 'parent_incomplete') return studentSummaries.filter((x) => x.parentFilled < 7);
     if (filter === 'attention') return studentSummaries.filter((x) => x.student.attention);
     return studentSummaries;
   }, [studentSummaries, filter]);
@@ -372,6 +464,113 @@ export function TeacherHomePage({
         <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{t.remainingChildren(incompleteCount)}</div>
       </div>
 
+      {/* Kartu Rekap & Tracking Pengisian Semester (PDF, Excel/CSV, Salin Teks WA) */}
+      {mode === 'semester' && (
+        <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div>
+            <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+              Rekap &amp; Tracking Pengisian ({semesterInfo.shortLabel} · {trackingScopeLabel})
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
+              Pantau siapa saja yang belum mengisi bagian Sekolah atau Rumah, lalu unduh atau bagikan tanpa perlu screenshot.
+            </div>
+          </div>
+
+          <div className="responsive-grid-3" style={{ gap: 8 }}>
+            <div
+              style={{
+                borderRadius: 12,
+                padding: '8px 10px',
+                background: '#ECFDF5',
+                border: '1.5px solid #A7F3D0',
+                color: '#065F46',
+              }}
+            >
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.1 }}>
+                {trackingData.bothCompleteCount}/{trackingData.total}
+              </div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, marginTop: 2 }}>Lengkap Semua</div>
+            </div>
+            <div
+              style={{
+                borderRadius: 12,
+                padding: '8px 10px',
+                background: trackingData.parentIncompleteCount > 0 ? '#FEF2F2' : '#ECFDF5',
+                border: `1.5px solid ${trackingData.parentIncompleteCount > 0 ? '#FECACA' : '#A7F3D0'}`,
+                color: trackingData.parentIncompleteCount > 0 ? '#991B1B' : '#065F46',
+              }}
+            >
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.1 }}>
+                {trackingData.parentIncompleteCount} anak
+              </div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, marginTop: 2 }}>Belum Rumah</div>
+            </div>
+            <div
+              style={{
+                borderRadius: 12,
+                padding: '8px 10px',
+                background: trackingData.teacherIncompleteCount > 0 ? '#FFFBEB' : '#ECFDF5',
+                border: `1.5px solid ${trackingData.teacherIncompleteCount > 0 ? '#FDE68A' : '#A7F3D0'}`,
+                color: trackingData.teacherIncompleteCount > 0 ? '#92400E' : '#065F46',
+              }}
+            >
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.1 }}>
+                {trackingData.teacherIncompleteCount} anak
+              </div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, marginTop: 2 }}>Belum Sekolah</div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleDownloadTrackingPdf}
+              disabled={exportingTrackingPdf}
+              className="btn-primary"
+              style={{ flex: '1 1 130px', minHeight: 44, padding: '0 12px', fontSize: '0.82rem' }}
+            >
+              <AppIcon name="download" size={16} />
+              <span>{exportingTrackingPdf ? 'Menyiapkan PDF...' : 'Unduh PDF Rekap'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadTrackingCsv}
+              className="btn-secondary"
+              style={{ flex: '1 1 115px', minHeight: 44, padding: '0 12px', fontSize: '0.82rem' }}
+            >
+              <AppIcon name="report" size={16} />
+              <span>Excel (CSV)</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyTrackingWhatsApp}
+              className="btn-secondary"
+              style={{ flex: '1 1 120px', minHeight: 44, padding: '0 12px', fontSize: '0.82rem' }}
+            >
+              <AppIcon name="messages" size={16} />
+              <span>Salin Teks WA</span>
+            </button>
+          </div>
+
+          {trackingFeedback && (
+            <div
+              role="status"
+              style={{
+                fontSize: '0.79rem',
+                fontWeight: 700,
+                padding: '7px 10px',
+                borderRadius: 10,
+                background: '#ECFDF5',
+                color: '#065F46',
+                border: '1px solid #A7F3D0',
+              }}
+            >
+              {trackingFeedback}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Tombol Arsip Massal ke Google Drive saat mode Rekap Semester */}
       {mode === 'semester' && onArchiveSemesterToDrive && (
         <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -490,12 +689,20 @@ export function TeacherHomePage({
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 6 }}>
-        {[
-          { id: 'all', label: `${t.filterAll} ${totalCount}` },
-          { id: 'incomplete', label: `${t.filterIncomplete} ${incompleteCount}` },
-          { id: 'attention', label: `${t.filterAttention} ${attentionCount}` },
-        ].map((pill) => {
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {(mode === 'semester'
+          ? [
+              { id: 'all', label: `${t.filterAll} ${totalCount}` },
+              { id: 'parent_incomplete', label: `Belum Rumah ${trackingData.parentIncompleteCount}` },
+              { id: 'teacher_incomplete', label: `Belum Sekolah ${trackingData.teacherIncompleteCount}` },
+              { id: 'attention', label: `${t.filterAttention} ${attentionCount}` },
+            ]
+          : [
+              { id: 'all', label: `${t.filterAll} ${totalCount}` },
+              { id: 'incomplete', label: `${t.filterIncomplete} ${incompleteCount}` },
+              { id: 'attention', label: `${t.filterAttention} ${attentionCount}` },
+            ]
+        ).map((pill) => {
           const active = filter === pill.id;
           return (
             <button
@@ -504,13 +711,14 @@ export function TeacherHomePage({
               aria-pressed={active}
               onClick={() => setFilter(pill.id)}
               style={{
-                flex: 1,
+                flex: '1 1 auto',
                 minHeight: 44,
+                padding: '0 12px',
                 borderRadius: 22,
                 border: `2px solid ${active ? 'var(--primary)' : 'var(--border-input)'}`,
                 background: active ? 'var(--primary)' : 'var(--bg-card)',
                 color: active ? 'var(--primary-text)' : 'var(--text-main)',
-                fontSize: '0.875rem',
+                fontSize: '0.83rem',
                 fontWeight: active ? 800 : 700,
                 cursor: 'pointer',
               }}
@@ -536,6 +744,10 @@ export function TeacherHomePage({
           >
             {filter === 'attention'
               ? 'Belum ada anak yang ditandai "Perlu Perhatian". Ketuk ikon tanda seru pada kartu anak untuk menandai.'
+              : filter === 'parent_incomplete'
+              ? 'Alhamdulillah, semua Wali Murid pada kelompok ini sudah melengkapi pengisian Rumah (7/7).'
+              : filter === 'teacher_incomplete'
+              ? 'Alhamdulillah, seluruh penilaian Sekolah (Guru) pada kelompok ini sudah lengkap (7/7).'
               : filter === 'incomplete'
               ? 'Alhamdulillah, semua anak pada daftar ini sudah lengkap.'
               : 'Belum ada data siswa aktif pada pilihan kelas ini.'}

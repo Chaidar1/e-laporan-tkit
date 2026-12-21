@@ -1436,9 +1436,12 @@ async function handleBootstrap(req, res) {
     );
     const students = studentsRes.rows.map(toSafeStudent);
     const studentIds = students.map((s) => s.id);
-    // Panel Admin hanya butuh status pengisian harian (tanpa base64 foto) agar muat cepat (< 1 detik)
-    const reports = await buildReports(studentIds, { includePhotos: false });
-    const principalName = await getActivePrincipalName(admin.school_id);
+    // Panel Admin hanya butuh status pengisian harian & semester (tanpa base64 foto) agar muat cepat (< 1 detik)
+    const [reports, semesterReports, principalName] = await Promise.all([
+      buildReports(studentIds, { includePhotos: false }),
+      buildSemesterReports(studentIds, { includePhotos: false }),
+      getActivePrincipalName(admin.school_id),
+    ]);
 
     return sendJson(res, 200, {
       school: {
@@ -1454,7 +1457,7 @@ async function handleBootstrap(req, res) {
       admins: adminsRes.rows.map(toSafeAdmin),
       students,
       reports,
-      semesterReports: {},
+      semesterReports,
       messages: [],
     });
   }

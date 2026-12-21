@@ -1108,7 +1108,9 @@ export function App() {
               admins={boot.admins}
               students={boot.students}
               reports={boot.reports}
+              semesterReports={boot.semesterReports}
               dateKey={dateKey}
+              semesterKey={semesterKey}
               activeTab={activeTab}
               onChangeTab={setActiveTab}
               onCreateAccount={handleAdminCreateAccount}
@@ -1238,6 +1240,7 @@ export function App() {
         page = (
           <TeacherHomePage
             user={user}
+            school={boot.school}
             students={boot.students}
             reports={boot.reports}
             semesterReports={boot.semesterReports}

@@ -4,9 +4,17 @@ import {
   formatPrintDateId,
   formatShortDateId,
   getHabitSourceEntry,
+  getSemesterKeyFromDate,
+  getSemesterOptions,
   parseDateKeyLocal,
   resolveReportTitimangsaDate,
 } from '../data/habits';
+import {
+  buildSemesterTrackingData,
+  buildSemesterTrackingWhatsAppText,
+  downloadSemesterTrackingCsv,
+  generateSemesterTrackingPdf,
+} from '../utils/semesterTrackingExport';
 import { AppIcon } from '../components/Icons';
 import { useUDL } from '../context/UDLContext';
 
@@ -19,7 +27,9 @@ export function AdminDashboardPage({
   admins,
   students,
   reports,
+  semesterReports = {},
   dateKey,
+  semesterKey: initialSemesterKey,
   activeTab,
   onChangeTab,
   onCreateAccount,
@@ -34,6 +44,12 @@ export function AdminDashboardPage({
   const [togglingSchoolReminder, setTogglingSchoolReminder] = useState(false);
   const [reportDateDraft, setReportDateDraft] = useState(school?.reportDate || '');
   const [savingReportDate, setSavingReportDate] = useState(false);
+  const [trackingSemKey, setTrackingSemKey] = useState(
+    () => initialSemesterKey || getSemesterKeyFromDate(dateKey)
+  );
+  const [trackingClass, setTrackingClass] = useState('all');
+  const [exportingTrackingPdf, setExportingTrackingPdf] = useState(false);
+  const [trackingNotice, setTrackingNotice] = useState('');
 
   useEffect(() => {
     setReportDateDraft(school?.reportDate || '');
@@ -44,6 +60,90 @@ export function AdminDashboardPage({
     referenceDateKey: dateKey,
   });
   const activeTitimangsaLabel = formatPrintDateId(parseDateKeyLocal(activeTitimangsaKey));
+
+  const activeStudentsForTracking = useMemo(() => {
+    const activeOnly = students.filter((s) => s.isActive !== false);
+    if (trackingClass === 'all') return activeOnly;
+    return activeOnly.filter((s) => s.classGroup === trackingClass);
+  }, [students, trackingClass]);
+
+  const trackingSemesterOptions = useMemo(() => {
+    const keys = [];
+    for (const sid of Object.keys(semesterReports || {})) {
+      keys.push(...Object.keys(semesterReports[sid] || {}));
+    }
+    return getSemesterOptions(dateKey, keys);
+  }, [dateKey, semesterReports]);
+
+  const trackingSummary = useMemo(
+    () =>
+      buildSemesterTrackingData({
+        students: activeStudentsForTracking,
+        semesterReports,
+        semesterKey: trackingSemKey,
+      }),
+    [activeStudentsForTracking, semesterReports, trackingSemKey]
+  );
+
+  const trackingScopeLabel = trackingClass === 'all' ? 'Semua Kelas' : trackingClass;
+
+  const handleAdminDownloadTrackingPdf = async () => {
+    if (exportingTrackingPdf) return;
+    setExportingTrackingPdf(true);
+    setTrackingNotice('');
+    try {
+      const res = await generateSemesterTrackingPdf({
+        school,
+        students: activeStudentsForTracking,
+        semesterReports,
+        semesterKey: trackingSemKey,
+        scopeLabel: trackingScopeLabel,
+      });
+      res.download();
+      setTrackingNotice(`PDF rekap tracking (${res.fileName}) berhasil diunduh.`);
+    } catch (err) {
+      setTrackingNotice(err?.message || 'Gagal membuat PDF rekap tracking.');
+    } finally {
+      setExportingTrackingPdf(false);
+    }
+  };
+
+  const handleAdminDownloadTrackingCsv = () => {
+    const res = downloadSemesterTrackingCsv({
+      students: activeStudentsForTracking,
+      semesterReports,
+      semesterKey: trackingSemKey,
+      scopeLabel: trackingScopeLabel,
+    });
+    setTrackingNotice(`File Excel/CSV (${res.fileName}) berhasil diunduh.`);
+  };
+
+  const handleAdminCopyTrackingWa = async () => {
+    const text = buildSemesterTrackingWhatsAppText({
+      school,
+      students: activeStudentsForTracking,
+      semesterReports,
+      semesterKey: trackingSemKey,
+      scopeLabel: trackingScopeLabel,
+    });
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setTrackingNotice('Teks rekap tracking WhatsApp berhasil disalin!');
+    } catch {
+      setTrackingNotice('Gagal menyalin otomatis. Silakan unduh PDF atau CSV.');
+    }
+  };
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'teacher' | 'parent' | 'admin'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
@@ -601,9 +701,161 @@ export function AdminDashboardPage({
             </div>
           )}
 
+          <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                Rekap &amp; Tracking Pengisian Semester
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                Pantau jumlah siswa aktif yang belum mengisi bagian Sekolah atau Rumah, lalu unduh PDF/Excel atau salin teks WA.
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <select
+                aria-label="Pilih semester rekap tracking"
+                value={trackingSemKey}
+                onChange={(e) => setTrackingSemKey(e.target.value)}
+                style={{
+                  height: 42,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  padding: '0 10px',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                  flex: '1.4 1 180px',
+                }}
+              >
+                {trackingSemesterOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.fullLabel}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter kelas rekap tracking"
+                value={trackingClass}
+                onChange={(e) => setTrackingClass(e.target.value)}
+                style={{
+                  height: 42,
+                  borderRadius: 12,
+                  border: '2px solid var(--border-input)',
+                  padding: '0 10px',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                  flex: '1 1 120px',
+                }}
+              >
+                <option value="all">Semua Kelas</option>
+                {CLASS_OPTIONS.map((cg) => (
+                  <option key={cg} value={cg}>
+                    {cg}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="responsive-grid-3" style={{ gap: 8 }}>
+              <div
+                style={{
+                  borderRadius: 12,
+                  padding: '8px 10px',
+                  background: '#ECFDF5',
+                  border: '1.5px solid #A7F3D0',
+                  color: '#065F46',
+                }}
+              >
+                <div style={{ fontSize: '1.1rem', fontWeight: 800 }}>
+                  {trackingSummary.bothCompleteCount}/{trackingSummary.total}
+                </div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800 }}>Lengkap</div>
+              </div>
+              <div
+                style={{
+                  borderRadius: 12,
+                  padding: '8px 10px',
+                  background: trackingSummary.parentIncompleteCount > 0 ? '#FEF2F2' : '#ECFDF5',
+                  border: `1.5px solid ${trackingSummary.parentIncompleteCount > 0 ? '#FECACA' : '#A7F3D0'}`,
+                  color: trackingSummary.parentIncompleteCount > 0 ? '#991B1B' : '#065F46',
+                }}
+              >
+                <div style={{ fontSize: '1.1rem', fontWeight: 800 }}>
+                  {trackingSummary.parentIncompleteCount} anak
+                </div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800 }}>Belum Rumah</div>
+              </div>
+              <div
+                style={{
+                  borderRadius: 12,
+                  padding: '8px 10px',
+                  background: trackingSummary.teacherIncompleteCount > 0 ? '#FFFBEB' : '#ECFDF5',
+                  border: `1.5px solid ${trackingSummary.teacherIncompleteCount > 0 ? '#FDE68A' : '#A7F3D0'}`,
+                  color: trackingSummary.teacherIncompleteCount > 0 ? '#92400E' : '#065F46',
+                }}
+              >
+                <div style={{ fontSize: '1.1rem', fontWeight: 800 }}>
+                  {trackingSummary.teacherIncompleteCount} anak
+                </div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800 }}>Belum Sekolah</div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleAdminDownloadTrackingPdf}
+                disabled={exportingTrackingPdf}
+                className="btn-primary"
+                style={{ flex: '1 1 130px', minHeight: 44, padding: '0 12px', fontSize: '0.82rem' }}
+              >
+                <AppIcon name="download" size={16} />
+                <span>{exportingTrackingPdf ? 'Menyiapkan PDF...' : 'Unduh PDF Rekap'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAdminDownloadTrackingCsv}
+                className="btn-secondary"
+                style={{ flex: '1 1 110px', minHeight: 44, padding: '0 12px', fontSize: '0.82rem' }}
+              >
+                <AppIcon name="report" size={16} />
+                <span>Excel (CSV)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAdminCopyTrackingWa}
+                className="btn-secondary"
+                style={{ flex: '1 1 120px', minHeight: 44, padding: '0 12px', fontSize: '0.82rem' }}
+              >
+                <AppIcon name="messages" size={16} />
+                <span>Salin Teks WA</span>
+              </button>
+            </div>
+
+            {trackingNotice && (
+              <div
+                role="status"
+                style={{
+                  fontSize: '0.79rem',
+                  fontWeight: 700,
+                  padding: '7px 10px',
+                  borderRadius: 10,
+                  background: '#ECFDF5',
+                  color: '#065F46',
+                  border: '1px solid #A7F3D0',
+                }}
+              >
+                {trackingNotice}
+              </div>
+            )}
+          </div>
+
           <button type="button" onClick={handleExportCsv} className="btn-secondary">
             <AppIcon name="download" size={20} />
-            <span>Unduh Rekap Sekolah (CSV)</span>
+            <span>Unduh Rekap Harian Sekolah (CSV)</span>
           </button>
 
           <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>

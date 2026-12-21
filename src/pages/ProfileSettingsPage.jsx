@@ -3,6 +3,7 @@ import logoImg from '../assets/logo.png';
 import { AppIcon } from '../components/Icons';
 import { PWAInstallCard } from '../components/PWAInstallCard';
 import { useUDL } from '../context/UDLContext';
+import { generateGuidePdf } from '../utils/guidePdf';
 
 export function ProfileSettingsPage({
   user,
@@ -27,6 +28,30 @@ export function ProfileSettingsPage({
   const [pinSaving, setPinSaving] = useState(false);
   const [pinError, setPinError] = useState('');
   const [pinSuccess, setPinSuccess] = useState('');
+
+  const [downloadingGuide, setDownloadingGuide] = useState(''); // '' | 'teacher' | 'parent'
+  const [guideStatus, setGuideStatus] = useState('');
+  const [guideError, setGuideError] = useState('');
+
+  const handleDownloadGuidePdf = async (audience) => {
+    if (downloadingGuide) return;
+    setDownloadingGuide(audience);
+    setGuideStatus('');
+    setGuideError('');
+    try {
+      const pdf = await generateGuidePdf({ audience, school });
+      pdf.download();
+      setGuideStatus(
+        audience === 'parent'
+          ? `Panduan Wali Murid (${pdf.fileName}) berhasil diunduh.`
+          : `Panduan Guru & Kepala Sekolah (${pdf.fileName}) berhasil diunduh.`
+      );
+    } catch (err) {
+      setGuideError(err?.message || 'Gagal membuat file panduan PDF.');
+    } finally {
+      setDownloadingGuide('');
+    }
+  };
 
   const handleSaveReminder = async (nextEnabled, nextTime) => {
     setRemEnabled(nextEnabled);
@@ -237,6 +262,116 @@ export function ProfileSettingsPage({
           </div>
           <AppIcon name="chevronRight" size={22} color="var(--text-muted)" />
         </button>
+      </div>
+
+      {/* Kartu Unduh Buku Panduan PDF (Dibedakan sesuai peran: Guru/Kepsek vs Wali Murid) */}
+      <div className="card-surface" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span
+            className="paud-icon-badge"
+            style={{
+              background: user.role === 'parent' ? 'var(--bg-peach)' : 'var(--bg-mint)',
+              color: user.role === 'parent' ? 'var(--text-peach)' : 'var(--primary-deep)',
+            }}
+          >
+            <AppIcon name="download" size={22} />
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '0.98rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+              {user.role === 'admin'
+                ? 'Unduh Panduan Aplikasi (PDF)'
+                : user.role === 'parent'
+                ? 'Panduan Wali Murid (PDF)'
+                : 'Panduan Guru & Kepala Sekolah (PDF)'}
+            </div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+              {user.role === 'admin'
+                ? 'Unduh panduan PDF terpisah untuk dibagikan ke Guru/Kepala Sekolah dan Wali Murid.'
+                : user.role === 'parent'
+                ? 'Panduan lengkap cara mengisi Rekap Semester, Catatan Rumah, Pesan, dan UDL dalam format PDF.'
+                : 'Panduan lengkap Rekap Semester, Input Harian, Cetak PDF, Arsip Google Drive, dan Konfirmasi Wali.'}
+            </div>
+          </div>
+        </div>
+
+        {user.role === 'admin' ? (
+          <div className="responsive-grid-2">
+            <button
+              type="button"
+              disabled={Boolean(downloadingGuide)}
+              onClick={() => handleDownloadGuidePdf('teacher')}
+              className="btn-primary"
+              style={{ minHeight: 46, fontSize: '0.84rem', padding: '0 12px' }}
+            >
+              <AppIcon name="download" size={17} />
+              <span>
+                {downloadingGuide === 'teacher' ? 'Menyiapkan...' : 'Panduan Guru & Kepsek'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(downloadingGuide)}
+              onClick={() => handleDownloadGuidePdf('parent')}
+              className="btn-secondary"
+              style={{ minHeight: 46, fontSize: '0.84rem', padding: '0 12px' }}
+            >
+              <AppIcon name="download" size={17} />
+              <span>
+                {downloadingGuide === 'parent' ? 'Menyiapkan...' : 'Panduan Wali Murid'}
+              </span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={Boolean(downloadingGuide)}
+            onClick={() => handleDownloadGuidePdf(user.role === 'parent' ? 'parent' : 'teacher')}
+            className="btn-secondary"
+            style={{ minHeight: 46, fontSize: '0.9rem' }}
+          >
+            <AppIcon name="download" size={18} />
+            <span>
+              {downloadingGuide
+                ? 'Menyiapkan PDF...'
+                : user.role === 'parent'
+                ? 'Unduh Panduan Wali Murid (PDF)'
+                : 'Unduh Panduan Guru & Kepsek (PDF)'}
+            </span>
+          </button>
+        )}
+
+        {guideStatus && (
+          <div
+            role="status"
+            style={{
+              padding: '8px 12px',
+              borderRadius: 12,
+              background: '#ECFDF5',
+              color: '#065F46',
+              fontSize: '0.8125rem',
+              fontWeight: 700,
+            }}
+          >
+            {guideStatus}
+          </div>
+        )}
+
+        {guideError && (
+          <div
+            role="alert"
+            style={{
+              padding: '8px 12px',
+              borderRadius: 12,
+              background: '#FEE2E2',
+              border: '1.5px solid #DC2626',
+              color: '#991B1B',
+              fontSize: '0.8125rem',
+              fontWeight: 700,
+            }}
+          >
+            {guideError}
+          </div>
+        )}
       </div>
 
       {onChangePin && (

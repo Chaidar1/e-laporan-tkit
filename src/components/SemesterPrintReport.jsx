@@ -116,27 +116,37 @@ function PrintSignatures({
             gridTemplateColumns: includePrincipal ? '1fr 1fr' : '1fr',
             gap: 24,
             textAlign: 'center',
+            alignItems: 'stretch',
           }}
         >
-          {includePrincipal && (
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div>
-              <div>Mengetahui,</div>
-              <div style={{ fontWeight: 700 }}>Kepala Sekolah</div>
-              <div style={{ fontWeight: 700 }}>{schoolName}</div>
-              <div style={{ height: 58 }} />
-              <div style={{ fontWeight: 800, textDecoration: cleanPrincipal ? 'underline' : 'none' }}>
-                {cleanPrincipal || '( .................................... )'}
+              <div style={{ visibility: 'hidden' }}>Sindangkerta, {formatPrintDateId()}</div>
+              <div>Guru Kelas {student?.classGroup || ''}</div>
+            </div>
+            <div>
+              <div style={{ height: 64 }} />
+              <div style={{ fontWeight: 800, textDecoration: cleanTeacher ? 'underline' : 'none' }}>
+                {cleanTeacher || '( .................................... )'}
+              </div>
+            </div>
+          </div>
+          {includePrincipal && (
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <div>
+                <div>Sindangkerta, {formatPrintDateId()}</div>
+                <div>Mengetahui,</div>
+                <div style={{ fontWeight: 700 }}>Kepala Sekolah</div>
+                <div style={{ fontWeight: 700 }}>{schoolName}</div>
+              </div>
+              <div>
+                <div style={{ height: 58 }} />
+                <div style={{ fontWeight: 800, textDecoration: cleanPrincipal ? 'underline' : 'none' }}>
+                  {cleanPrincipal || '( .................................... )'}
+                </div>
               </div>
             </div>
           )}
-          <div>
-            <div>Sindangkerta, {formatPrintDateId()}</div>
-            <div>Guru Kelas {student?.classGroup || ''}</div>
-            <div style={{ height: includePrincipal ? 74 : 64 }} />
-            <div style={{ fontWeight: 800, textDecoration: cleanTeacher ? 'underline' : 'none' }}>
-              {cleanTeacher || '( .................................... )'}
-            </div>
-          </div>
         </div>
       </div>
     );
@@ -359,6 +369,88 @@ export function ReportPrintDocument({
           includePrincipal
           hideParentSignature={teacherOnly}
         />
+
+        {(() => {
+          const docPhotos = [
+            ...(Array.isArray(semesterEntry?.teacherPhotos) ? semesterEntry.teacherPhotos : []).map(
+              (p) => ({ ...p, sourceLabel: 'Dokumentasi Sekolah', isParent: false })
+            ),
+            ...(!teacherOnly && Array.isArray(semesterEntry?.parentPhotos)
+              ? semesterEntry.parentPhotos
+              : []
+            ).map((p) => ({ ...p, sourceLabel: 'Dokumentasi Rumah', isParent: true })),
+          ].filter((p) => p?.dataUrl);
+
+          if (docPhotos.length === 0) return null;
+
+          return (
+            <div style={{ pageBreakBefore: 'always', breakBefore: 'page', paddingTop: 4 }}>
+              <div
+                style={{
+                  borderBottom: '2px solid #0F766E',
+                  paddingBottom: 6,
+                  marginBottom: 14,
+                }}
+              >
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0B4F4A', textTransform: 'uppercase' }}>
+                  LAMPIRAN DOKUMENTASI KEGIATAN — {info.label.toUpperCase()} · TA {info.academicYear}
+                </div>
+                <div style={{ fontSize: 11.5, color: '#374151', marginTop: 2 }}>
+                  {schoolName} · Nama Anak: <strong>{student?.name || '-'}</strong> ({student?.classGroup || '-'})
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 14,
+                }}
+              >
+                {docPhotos.map((p, idx) => (
+                  <div
+                    key={p.id || idx}
+                    style={{
+                      border: '1px solid #9CA3AF',
+                      borderRadius: 8,
+                      padding: 8,
+                      breakInside: 'avoid',
+                      pageBreakInside: 'avoid',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 190,
+                        background: '#F8FAFC',
+                        borderRadius: 6,
+                        overflow: 'hidden',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <img
+                        src={p.dataUrl}
+                        alt={p.caption || `${p.sourceLabel} ${idx + 1}`}
+                        style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }}
+                      />
+                    </div>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: p.isParent ? '#9A3412' : '#0B4F4A' }}>
+                      {p.sourceLabel}
+                    </div>
+                    {p.caption && (
+                      <div style={{ fontSize: 11, color: '#1F2937', lineHeight: 1.35 }}>{p.caption}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     );
   }

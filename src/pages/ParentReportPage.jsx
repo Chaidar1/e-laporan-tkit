@@ -21,6 +21,7 @@ import { AppIcon, LevelBars } from '../components/Icons';
 import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
 import { ReportPrintDocument } from '../components/SemesterPrintReport';
 import { PrintBlockedAlertModal } from '../components/PrintBlockedAlertModal';
+import { PhotoLightboxModal } from '../components/PhotoLightboxModal';
 import { useUDL } from '../context/UDLContext';
 
 export function ParentReportPage({
@@ -54,6 +55,7 @@ export function ParentReportPage({
   const [semesterKey, setSemesterKey] = useState(() => getSemesterKeyFromDate(dateKey));
   const [showSemesterEditor, setShowSemesterEditor] = useState(false);
   const [showPrintBlocked, setShowPrintBlocked] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
   const [pendingAction, setPendingAction] = useState(null); // 'print' | 'download_pdf' | 'drive'
   const [teacherOnlyPrintMode, setTeacherOnlyPrintMode] = useState(false);
   const [uploadingDrive, setUploadingDrive] = useState(false);
@@ -97,8 +99,16 @@ export function ParentReportPage({
     teacherNote: '',
     teacherNoteBy: '',
     parentNote: '',
+    teacherPhotos: [],
+    parentPhotos: [],
     driveArchive: null,
   };
+  const semesterTeacherPhotos = Array.isArray(semesterEntry.teacherPhotos)
+    ? semesterEntry.teacherPhotos
+    : [];
+  const semesterParentPhotos = Array.isArray(semesterEntry.parentPhotos)
+    ? semesterEntry.parentPhotos
+    : [];
   const semesterOptions = useMemo(
     () => getSemesterOptions(dateKey, Object.keys(studentSemMap)),
     [dateKey, studentSemMap]
@@ -919,20 +929,74 @@ export function ParentReportPage({
                     </div>
                   )}
                   {(pEntry?.photo || tEntry?.photo) && (
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                       {pEntry?.photo && (
-                        <img
-                          src={pEntry.photo}
-                          alt={`Foto Rumah ${h.name}`}
-                          style={{ maxHeight: 140, borderRadius: 12, objectFit: 'cover' }}
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxPhoto({
+                              src: pEntry.photo,
+                              badge: 'Foto Rumah',
+                              badgeTone: 'parent',
+                              title: h.name,
+                              caption: pEntry.note || `Dokumentasi rumah · ${formatShortDateId(selectedDay)}`,
+                            })
+                          }
+                          style={{
+                            padding: 4,
+                            borderRadius: 14,
+                            border: '1.5px solid var(--border-card)',
+                            background: 'var(--bg-subtle)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                            textAlign: 'left',
+                          }}
+                        >
+                          <img
+                            src={pEntry.photo}
+                            alt={`Foto Rumah ${h.name}`}
+                            style={{ width: 132, height: 108, borderRadius: 10, objectFit: 'cover', display: 'block' }}
+                          />
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-amber)', padding: '0 4px' }}>
+                            Foto Rumah · Ketuk perbesar
+                          </span>
+                        </button>
                       )}
                       {tEntry?.photo && (
-                        <img
-                          src={tEntry.photo}
-                          alt={`Foto Sekolah ${h.name}`}
-                          style={{ maxHeight: 140, borderRadius: 12, objectFit: 'cover' }}
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxPhoto({
+                              src: tEntry.photo,
+                              badge: 'Foto Sekolah',
+                              badgeTone: 'teacher',
+                              title: h.name,
+                              caption: tEntry.note || `Dokumentasi sekolah · ${formatShortDateId(selectedDay)}`,
+                            })
+                          }
+                          style={{
+                            padding: 4,
+                            borderRadius: 14,
+                            border: '1.5px solid var(--border-card)',
+                            background: 'var(--bg-mint)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                            textAlign: 'left',
+                          }}
+                        >
+                          <img
+                            src={tEntry.photo}
+                            alt={`Foto Sekolah ${h.name}`}
+                            style={{ width: 132, height: 108, borderRadius: 10, objectFit: 'cover', display: 'block' }}
+                          />
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--primary-deep)', padding: '0 4px' }}>
+                            Foto Sekolah · Ketuk perbesar
+                          </span>
+                        </button>
                       )}
                     </div>
                   )}
@@ -1372,6 +1436,92 @@ export function ParentReportPage({
                   : 'Belum diisi. Ketuk tombol "Isi Rekap Rumah" di atas untuk menulis refleksi semester.')}
             </div>
           </div>
+
+          {/* Galeri Dokumentasi Kegiatan Semester */}
+          {(semesterTeacherPhotos.length > 0 || semesterParentPhotos.length > 0) && (
+            <div className="card-surface" style={{ borderRadius: 16, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                  Dokumentasi Kegiatan Semester
+                </div>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Ketuk foto untuk perbesar
+                </span>
+              </div>
+              <div className="responsive-grid-2">
+                {semesterTeacherPhotos.map((p, idx) => (
+                  <button
+                    key={p.id || `t-${idx}`}
+                    type="button"
+                    onClick={() =>
+                      setLightboxPhoto({
+                        src: p.dataUrl,
+                        badge: 'Dokumentasi Sekolah',
+                        badgeTone: 'teacher',
+                        title: student.name,
+                        caption: p.caption || `Dokumentasi Sekolah #${idx + 1}`,
+                      })
+                    }
+                    style={{
+                      padding: 6,
+                      borderRadius: 14,
+                      border: '1.5px solid var(--border-card)',
+                      background: 'var(--bg-mint)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5,
+                    }}
+                  >
+                    <img
+                      src={p.dataUrl}
+                      alt={p.caption || `Dokumentasi Sekolah ${idx + 1}`}
+                      style={{ width: '100%', height: 124, objectFit: 'cover', borderRadius: 10, display: 'block' }}
+                    />
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
+                      Sekolah{p.caption ? ` · ${p.caption}` : ''}
+                    </span>
+                  </button>
+                ))}
+                {semesterParentPhotos.map((p, idx) => (
+                  <button
+                    key={p.id || `p-${idx}`}
+                    type="button"
+                    onClick={() =>
+                      setLightboxPhoto({
+                        src: p.dataUrl,
+                        badge: 'Dokumentasi Rumah',
+                        badgeTone: 'parent',
+                        title: student.name,
+                        caption: p.caption || `Dokumentasi Rumah #${idx + 1}`,
+                      })
+                    }
+                    style={{
+                      padding: 6,
+                      borderRadius: 14,
+                      border: '1.5px solid var(--border-card)',
+                      background: 'var(--bg-subtle)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5,
+                    }}
+                  >
+                    <img
+                      src={p.dataUrl}
+                      alt={p.caption || `Dokumentasi Rumah ${idx + 1}`}
+                      style={{ width: '100%', height: 124, objectFit: 'cover', borderRadius: 10, display: 'block' }}
+                    />
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-amber)' }}>
+                      Rumah{p.caption ? ` · ${p.caption}` : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1479,6 +1629,7 @@ export function ParentReportPage({
           }
         />
       )}
+      <PhotoLightboxModal photo={lightboxPhoto} onClose={() => setLightboxPhoto(null)} />
     </div>
   );
 }

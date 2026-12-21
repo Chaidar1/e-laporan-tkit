@@ -36,6 +36,44 @@ function parseDateKeyToDate(dateKey) {
   return new Date();
 }
 
+async function preparePdfImage(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = dataUrl;
+    });
+    const width = img.naturalWidth || img.width || 4;
+    const height = img.naturalHeight || img.height || 3;
+
+    const isPng = /^data:image\/png;base64,/i.test(dataUrl);
+    const isJpeg = /^data:image\/jpe?g;base64,/i.test(dataUrl);
+    if (isPng || isJpeg) {
+      return { dataUrl, format: isPng ? 'PNG' : 'JPEG', width, height };
+    }
+
+    // Konversi WebP/format lain ke JPEG lewat canvas agar 100% kompatibel dengan jsPDF
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    return {
+      dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+      format: 'JPEG',
+      width,
+      height,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function generateSemesterPdf({
   school,
   student,
@@ -254,8 +292,8 @@ export async function generateSemesterPdf({
   const principalDisplay = cleanPrincipal || '( .................................... )';
 
   if (teacherOnly) {
-    // Cek ruang halaman untuk blok 2 tanda tangan sejajar (butuh ~42 mm)
-    if (y + 42 > pageHeight - 12) {
+    // Cek ruang halaman untuk blok 2 tanda tangan sejajar (butuh ~46 mm)
+    if (y + 46 > pageHeight - 12) {
       doc.addPage();
       y = 20;
     }
@@ -264,29 +302,26 @@ export async function generateSemesterPdf({
     doc.setFontSize(9.5);
     doc.setTextColor(17, 24, 39);
 
-    // Kiri: Mengetahui, Kepala Sekolah | Kanan: Sindangkerta, tanggal + Guru Kelas
-    doc.text('Mengetahui,', leftCenterX, y, { align: 'center' });
+    // Kiri: Guru Kelas | Kanan: Sindangkerta, tanggal + Mengetahui, Kepala Sekolah
     doc.text(`Sindangkerta, ${printDateText}`, rightCenterX, y, { align: 'center' });
+    doc.text(`Guru Kelas ${student?.classGroup || ''}`.trim(), leftCenterX, y + 5, { align: 'center' });
+    doc.text('Mengetahui,', rightCenterX, y + 5, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Kepala Sekolah', leftCenterX, y + 5, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Guru Kelas ${student?.classGroup || ''}`.trim(), rightCenterX, y + 5, { align: 'center' });
-
-    doc.setFont('helvetica', 'bold');
+    doc.text('Kepala Sekolah', rightCenterX, y + 10, { align: 'center' });
     const schoolLines = doc.splitTextToSize(schoolName, contentWidth * 0.46);
-    doc.text(schoolLines, leftCenterX, y + 10, { align: 'center' });
+    doc.text(schoolLines, rightCenterX, y + 15, { align: 'center' });
 
-    const signLineY = y + Math.max(28, 12 + schoolLines.length * 4.5 + 14);
-    doc.text(principalDisplay, leftCenterX, signLineY, { align: 'center' });
-    if (cleanPrincipal) {
-      const w = doc.getTextWidth(principalDisplay);
+    const signLineY = y + Math.max(34, 15 + schoolLines.length * 4.5 + 16);
+    doc.text(teacherDisplay, leftCenterX, signLineY, { align: 'center' });
+    if (cleanTeacher) {
+      const w = doc.getTextWidth(teacherDisplay);
       doc.line(leftCenterX - w / 2, signLineY + 1, leftCenterX + w / 2, signLineY + 1);
     }
 
-    doc.text(teacherDisplay, rightCenterX, signLineY, { align: 'center' });
-    if (cleanTeacher) {
-      const w = doc.getTextWidth(teacherDisplay);
+    doc.text(principalDisplay, rightCenterX, signLineY, { align: 'center' });
+    if (cleanPrincipal) {
+      const w = doc.getTextWidth(principalDisplay);
       doc.line(rightCenterX - w / 2, signLineY + 1, rightCenterX + w / 2, signLineY + 1);
     }
   } else {
@@ -335,6 +370,113 @@ export async function generateSemesterPdf({
     if (cleanPrincipal) {
       const w = doc.getTextWidth(principalDisplay);
       doc.line(midCenterX - w / 2, principalNameY + 1, midCenterX + w / 2, principalNameY + 1);
+    }
+  }
+
+  // Halaman 2+ Lampiran Dokumentasi Kegiatan Semester (muncul otomatis HANYA bila ada foto)
+  const docPhotos = [
+    ...(Array.isArray(semesterEntry?.teacherPhotos) ? semesterEntry.teacherPhotos : []).map((p) => ({
+      ...p,
+      sourceLabel: 'Dokumentasi Sekolah',
+      sourceKey: 'teacher',
+    })),
+    ...(!teacherOnly && Array.isArray(semesterEntry?.parentPhotos) ? semesterEntry.parentPhotos : []).map(
+      (p) => ({
+        ...p,
+        sourceLabel: 'Dokumentasi Rumah',
+        sourceKey: 'parent',
+      })
+    ),
+  ].filter((p) => p?.dataUrl);
+
+  if (docPhotos.length > 0) {
+    const drawAttachmentHeader = (pageIdx) => {
+      doc.addPage();
+      let ay = 15;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11.5);
+      doc.setTextColor(11, 79, 74);
+      doc.text(
+        `LAMPIRAN DOKUMENTASI KEGIATAN — SEMESTER ${semWord.toUpperCase()} TA ${info.academicYear}${pageIdx > 0 ? ` (LANJUTAN)` : ''}`,
+        margin,
+        ay
+      );
+      ay += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(55, 65, 81);
+      doc.text(
+        `${schoolName}  |  Nama Anak: ${student?.name || '-'} (${student?.classGroup || '-'})`,
+        margin,
+        ay
+      );
+      ay += 3.5;
+      doc.setDrawColor(15, 118, 110);
+      doc.setLineWidth(0.6);
+      doc.line(margin, ay, pageWidth - margin, ay);
+      return ay + 6;
+    };
+
+    const colGap = 6;
+    const rowGap = 7;
+    const cardW = (contentWidth - colGap) / 2;
+    const imgPad = 2.5;
+    const imgBoxW = cardW - imgPad * 2;
+    const imgBoxH = 56;
+    const cardH = 74;
+    const perPage = 6; // 3 baris x 2 kolom per halaman A4
+
+    let gridStartY = drawAttachmentHeader(0);
+
+    for (let i = 0; i < docPhotos.length; i += 1) {
+      const idxOnPage = i % perPage;
+      if (i > 0 && idxOnPage === 0) {
+        gridStartY = drawAttachmentHeader(Math.floor(i / perPage));
+      }
+      const col = idxOnPage % 2;
+      const row = Math.floor(idxOnPage / 2);
+      const cardX = margin + col * (cardW + colGap);
+      const cardY = gridStartY + row * (cardH + rowGap);
+
+      // Bingkai kartu foto
+      doc.setDrawColor(209, 213, 219);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(cardX, cardY, cardW, cardH, 2.2, 2.2);
+
+      // Latar area gambar
+      doc.setFillColor(248, 250, 252);
+      doc.rect(cardX + imgPad, cardY + imgPad, imgBoxW, imgBoxH, 'F');
+
+      const prepared = await preparePdfImage(docPhotos[i].dataUrl);
+      if (prepared) {
+        const ratio = Math.min(imgBoxW / prepared.width, imgBoxH / prepared.height);
+        const drawW = prepared.width * ratio;
+        const drawH = prepared.height * ratio;
+        const drawX = cardX + imgPad + (imgBoxW - drawW) / 2;
+        const drawY = cardY + imgPad + (imgBoxH - drawH) / 2;
+        try {
+          doc.addImage(prepared.dataUrl, prepared.format, drawX, drawY, drawW, drawH);
+        } catch {
+          // abaikan bila gambar gagal dirender
+        }
+      }
+
+      // Badge sumber & keterangan foto
+      const isParentPhoto = docPhotos[i].sourceKey === 'parent';
+      const captionY = cardY + imgPad + imgBoxH + 4.8;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(isParentPhoto ? 154 : 11, isParentPhoto ? 52 : 79, isParentPhoto ? 18 : 74);
+      doc.text(docPhotos[i].sourceLabel, cardX + imgPad, captionY);
+
+      const captionText = (docPhotos[i].caption || '').trim();
+      if (captionText) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.2);
+        doc.setTextColor(31, 41, 55);
+        const lines = doc.splitTextToSize(captionText, imgBoxW).slice(0, 2);
+        doc.text(lines, cardX + imgPad, captionY + 4.2);
+      }
     }
   }
 

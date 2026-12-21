@@ -135,3 +135,9 @@ export const HABIT_PHOTO_COMPRESS_OPTS = {
   maxDataUrlChars: 400_000, // ~295 KB
   initialQuality: 0.78,
 };
+
+export const SEMESTER_DOC_PHOTO_OPTS = {
+  maxDimension: 900,
+  maxDataUrlChars: 240_000, // ~175 KB per foto (4 foto tetap < 800 KB untuk PDF & Drive)
+  initialQuality: 0.75,
+};

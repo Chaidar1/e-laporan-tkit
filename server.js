@@ -77,6 +77,9 @@ const MAX_NOTE_LENGTH = 2000;
 const MAX_TEACHER_NOTE_LENGTH = 4000;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_PHOTO_CHARS = 6_000_000;
+const MAX_SEMESTER_PHOTOS_PER_SOURCE = 4;
+const MAX_SEMESTER_PHOTO_CHARS = 450_000;
+const MAX_SEMESTER_PHOTO_CAPTION = 140;
 const MAX_AUDIO_CHARS = 3_500_000;
 
 class HttpError extends Error {
@@ -630,6 +633,59 @@ function buildDriveArchivePaths(semesterKey, classGroup, studentName, publishedD
   return { semesterFolder, classFolder, fileName, folderPath: `${semesterFolder}/${classFolder}` };
 }
 
+function parseStoredSemesterPhotos(raw) {
+  let arr = raw;
+  if (typeof raw === 'string') {
+    try {
+      arr = JSON.parse(raw);
+    } catch {
+      arr = [];
+    }
+  }
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((item) => item && typeof item === 'object' && typeof item.dataUrl === 'string' && item.dataUrl)
+    .slice(0, MAX_SEMESTER_PHOTOS_PER_SOURCE)
+    .map((item, idx) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : `sp-${idx + 1}`,
+      dataUrl: item.dataUrl,
+      caption: typeof item.caption === 'string' ? item.caption : '',
+    }));
+}
+
+function validateSemesterPhotosInput(raw, label) {
+  if (!Array.isArray(raw)) {
+    throw new HttpError(400, `${label} harus berupa daftar foto.`);
+  }
+  if (raw.length > MAX_SEMESTER_PHOTOS_PER_SOURCE) {
+    throw new HttpError(400, `${label} maksimal ${MAX_SEMESTER_PHOTOS_PER_SOURCE} foto.`);
+  }
+  const out = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') {
+      throw new HttpError(400, `Format item ${label} tidak valid.`);
+    }
+    const dataUrl = assertString(item.dataUrl, label, {
+      max: MAX_SEMESTER_PHOTO_CHARS,
+      allowEmpty: false,
+    }).trim();
+    if (!/^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(dataUrl)) {
+      throw new HttpError(400, `Format gambar pada ${label} tidak valid.`);
+    }
+    const caption = assertString(item.caption ?? '', 'Keterangan foto', {
+      max: MAX_SEMESTER_PHOTO_CAPTION,
+      allowEmpty: true,
+    }).trim();
+    const id =
+      typeof item.id === 'string' && item.id.trim()
+        ? item.id.trim().slice(0, 64)
+        : `sp-${crypto.randomUUID().slice(0, 8)}`;
+    out.push({ id, dataUrl, caption });
+  }
+  return out;
+}
+
 async function buildSemesterReports(studentIds) {
   const reports = {};
   for (const sid of studentIds) reports[sid] = {};
@@ -641,6 +697,8 @@ async function buildSemesterReports(studentIds) {
             sr.teacher_note,
             sr.teacher_note_by,
             sr.parent_note,
+            sr.teacher_photos,
+            sr.parent_photos,
             sr.drive_file_id,
             sr.drive_file_url,
             sr.drive_file_name,
@@ -669,6 +727,8 @@ async function buildSemesterReports(studentIds) {
         teacherNote: row.teacher_note || '',
         teacherNoteBy: row.teacher_note_by || '',
         parentNote: row.parent_note || '',
+        teacherPhotos: parseStoredSemesterPhotos(row.teacher_photos),
+        parentPhotos: parseStoredSemesterPhotos(row.parent_photos),
         driveArchive: toDriveArchive(row),
         updatedAt:
           row.sem_updated_at instanceof Date
@@ -704,6 +764,8 @@ async function getSemesterEntry(client, studentId, semesterKey) {
     `SELECT sr.teacher_note,
             sr.teacher_note_by,
             sr.parent_note,
+            sr.teacher_photos,
+            sr.parent_photos,
             sr.drive_file_id,
             sr.drive_file_url,
             sr.drive_file_name,
@@ -729,6 +791,8 @@ async function getSemesterEntry(client, studentId, semesterKey) {
       teacherNote: '',
       teacherNoteBy: '',
       parentNote: '',
+      teacherPhotos: [],
+      parentPhotos: [],
       driveArchive: null,
       updatedAt: new Date().toISOString(),
     };
@@ -739,6 +803,8 @@ async function getSemesterEntry(client, studentId, semesterKey) {
     teacherNote: rows[0].teacher_note || '',
     teacherNoteBy: rows[0].teacher_note_by || '',
     parentNote: rows[0].parent_note || '',
+    teacherPhotos: parseStoredSemesterPhotos(rows[0].teacher_photos),
+    parentPhotos: parseStoredSemesterPhotos(rows[0].parent_photos),
     driveArchive: toDriveArchive(rows[0]),
     updatedAt:
       rows[0].sem_updated_at instanceof Date
@@ -809,15 +875,49 @@ function validateSemesterReportPayload(payload) {
     ? assertString(payload.parentNote, 'Catatan refleksi rumah', { max: MAX_TEACHER_NOTE_LENGTH })
     : undefined;
 
-  if (habits.length === 0 && !hasTeacherNote && !hasParentNote) {
+  const hasTeacherPhotos = payload.teacherPhotos !== undefined && payload.teacherPhotos !== null;
+  const teacherPhotos = hasTeacherPhotos
+    ? validateSemesterPhotosInput(payload.teacherPhotos, 'Foto dokumentasi sekolah')
+    : undefined;
+
+  const hasParentPhotos = payload.parentPhotos !== undefined && payload.parentPhotos !== null;
+  const parentPhotos = hasParentPhotos
+    ? validateSemesterPhotosInput(payload.parentPhotos, 'Foto dokumentasi rumah')
+    : undefined;
+
+  if (habits.length === 0 && !hasTeacherNote && !hasParentNote && !hasTeacherPhotos && !hasParentPhotos) {
     throw new HttpError(400, 'Tidak ada data rekap semester yang dikirim.');
   }
 
-  return { studentId, semesterKey, habits, teacherNote, hasTeacherNote, parentNote, hasParentNote };
+  return {
+    studentId,
+    semesterKey,
+    habits,
+    teacherNote,
+    hasTeacherNote,
+    parentNote,
+    hasParentNote,
+    teacherPhotos,
+    hasTeacherPhotos,
+    parentPhotos,
+    hasParentPhotos,
+  };
 }
 
 async function applySemesterEntry(client, { session, student, fields }) {
-  const { studentId, semesterKey, habits, teacherNote, hasTeacherNote, parentNote, hasParentNote } = fields;
+  const {
+    studentId,
+    semesterKey,
+    habits,
+    teacherNote,
+    hasTeacherNote,
+    parentNote,
+    hasParentNote,
+    teacherPhotos,
+    hasTeacherPhotos,
+    parentPhotos,
+    hasParentPhotos,
+  } = fields;
   const isStaff = session.role === 'teacher' || session.role === 'principal';
   const source = isStaff ? 'teacher' : 'parent';
 
@@ -841,6 +941,20 @@ async function applySemesterEntry(client, { session, student, fields }) {
       `UPDATE semester_reports SET parent_note = $3, updated_at = now()
        WHERE student_id = $1 AND semester_key = $2`,
       [studentId, semesterKey, parentNote]
+    );
+  }
+  if (isStaff && hasTeacherPhotos) {
+    await client.query(
+      `UPDATE semester_reports SET teacher_photos = $3::jsonb, updated_at = now()
+       WHERE student_id = $1 AND semester_key = $2`,
+      [studentId, semesterKey, JSON.stringify(teacherPhotos)]
+    );
+  }
+  if (!isStaff && hasParentPhotos) {
+    await client.query(
+      `UPDATE semester_reports SET parent_photos = $3::jsonb, updated_at = now()
+       WHERE student_id = $1 AND semester_key = $2`,
+      [studentId, semesterKey, JSON.stringify(parentPhotos)]
     );
   }
 

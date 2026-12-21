@@ -13,6 +13,7 @@ import { AppIcon } from '../components/Icons';
 import { SemesterRecapEditor } from '../components/SemesterRecapEditor';
 import { SemesterPrintReport } from '../components/SemesterPrintReport';
 import { PrintBlockedAlertModal } from '../components/PrintBlockedAlertModal';
+import { PhotoLightboxModal } from '../components/PhotoLightboxModal';
 import { useUDL } from '../context/UDLContext';
 
 export function TeacherSemesterInputPage({
@@ -37,6 +38,7 @@ export function TeacherSemesterInputPage({
   const { settings, speak } = useUDL();
   const [togglingAttention, setTogglingAttention] = useState(false);
   const [showPrintBlocked, setShowPrintBlocked] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
   const [pendingAction, setPendingAction] = useState(null); // 'print' | 'download_pdf' | 'drive'
   const [teacherOnlyPrintMode, setTeacherOnlyPrintMode] = useState(false);
   const [uploadingDrive, setUploadingDrive] = useState(false);
@@ -452,8 +454,8 @@ export function TeacherSemesterInputPage({
           )}
         </div>
 
-        {/* Catatan refleksi rumah jika wali sudah mengisi */}
-        {semesterEntry.parentNote && (
+        {/* Catatan refleksi & foto dokumentasi rumah jika wali sudah mengisi */}
+        {(semesterEntry.parentNote || (semesterEntry.parentPhotos?.length > 0)) && (
           <div
             className="card-surface"
             style={{
@@ -461,13 +463,54 @@ export function TeacherSemesterInputPage({
               background: 'var(--bg-subtle)',
               display: 'flex',
               flexDirection: 'column',
-              gap: 4,
+              gap: 8,
             }}
           >
             <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--primary-deep)' }}>
-              Catatan Refleksi Rumah dari {student.parentName}
+              Catatan &amp; Dokumentasi Rumah dari {student.parentName}
             </div>
-            <div style={{ fontSize: '0.875rem', lineHeight: 1.45 }}>“{semesterEntry.parentNote}”</div>
+            {semesterEntry.parentNote && (
+              <div style={{ fontSize: '0.875rem', lineHeight: 1.45 }}>“{semesterEntry.parentNote}”</div>
+            )}
+            {semesterEntry.parentPhotos?.length > 0 && (
+              <div className="responsive-grid-2">
+                {semesterEntry.parentPhotos.map((p, idx) => (
+                  <button
+                    key={p.id || idx}
+                    type="button"
+                    onClick={() =>
+                      setLightboxPhoto({
+                        src: p.dataUrl,
+                        badge: 'Dokumentasi Rumah',
+                        badgeTone: 'parent',
+                        title: student.name,
+                        caption: p.caption || `Dokumentasi Rumah #${idx + 1}`,
+                      })
+                    }
+                    style={{
+                      padding: 5,
+                      borderRadius: 12,
+                      border: '1.5px solid var(--border-card)',
+                      background: 'var(--bg-card)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <img
+                      src={p.dataUrl}
+                      alt={p.caption || `Dokumentasi Rumah ${idx + 1}`}
+                      style={{ width: '100%', height: 100, objectFit: 'cover', borderRadius: 8, display: 'block' }}
+                    />
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-amber)' }}>
+                      {p.caption || `Foto Rumah #${idx + 1}`}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -496,6 +539,7 @@ export function TeacherSemesterInputPage({
           onOpenInAppMessage={onOpenInAppMessage}
         />
       )}
+      <PhotoLightboxModal photo={lightboxPhoto} onClose={() => setLightboxPhoto(null)} />
     </div>
   );
 }

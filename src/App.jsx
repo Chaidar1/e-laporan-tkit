@@ -617,6 +617,8 @@ export function App() {
         teacherNote: '',
         teacherNoteBy: '',
         parentNote: '',
+        teacherPhotos: [],
+        parentPhotos: [],
       };
       const publishedDate = toDateKey(new Date());
       const teacherSignName = resolveSigningTeacherName({

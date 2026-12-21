@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS semester_reports (
   teacher_note TEXT NOT NULL DEFAULT '',
   teacher_note_by TEXT NOT NULL DEFAULT '',
   parent_note TEXT NOT NULL DEFAULT '',
+  teacher_photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+  parent_photos JSONB NOT NULL DEFAULT '[]'::jsonb,
   drive_file_id TEXT NOT NULL DEFAULT '',
   drive_file_url TEXT NOT NULL DEFAULT '',
   drive_file_name TEXT NOT NULL DEFAULT '',
@@ -150,6 +152,8 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio TEXT NOT NULL DEFAULT '';
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_duration INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE day_reports ADD COLUMN IF NOT EXISTS teacher_note_by TEXT NOT NULL DEFAULT '';
 ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS teacher_note_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS teacher_photos JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS parent_photos JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_file_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_file_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE semester_reports ADD COLUMN IF NOT EXISTS drive_file_name TEXT NOT NULL DEFAULT '';

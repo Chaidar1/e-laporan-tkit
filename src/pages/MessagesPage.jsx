@@ -43,6 +43,7 @@ export function MessagesPage({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [classFilter, setClassFilter] = useState('all');
   const [onlyWithMessages, setOnlyWithMessages] = useState(false);
   const bottomRef = useRef(null);
 
@@ -54,8 +55,17 @@ export function MessagesPage({
   const isStaff = user.role === 'teacher' || user.role === 'principal';
   const displayTeacherName = teacherName || 'Guru Kelas';
 
-  // Ringkasan pesan per siswa untuk guru / kepala sekolah
-  const studentThreads = useMemo(() => {
+  const availableClasses = useMemo(() => {
+    if (!isStaff) return [];
+    const set = new Set();
+    for (const s of students) {
+      if (s.classGroup) set.add(s.classGroup);
+    }
+    return Array.from(set).sort();
+  }, [isStaff, students]);
+
+  // Ringkasan pesan per seluruh siswa (dipakai untuk indikator pesan menunggu balasan per kelas)
+  const allStudentThreads = useMemo(() => {
     const map = new Map();
     for (const s of students) {
       map.set(s.id, { student: s, count: 0, lastMsg: null, awaitingReply: false });
@@ -82,6 +92,11 @@ export function MessagesPage({
     return list;
   }, [students, messages]);
 
+  const studentThreads = useMemo(() => {
+    if (!isStaff || classFilter === 'all') return allStudentThreads;
+    return allStudentThreads.filter((x) => x.student.classGroup === classFilter);
+  }, [isStaff, allStudentThreads, classFilter]);
+
   const selectableThreads = useMemo(() => {
     if (!onlyWithMessages) return studentThreads;
     const withMsg = studentThreads.filter((x) => x.count > 0);
@@ -89,8 +104,10 @@ export function MessagesPage({
   }, [studentThreads, onlyWithMessages]);
 
   const activeStudent =
-    students.find((s) => s.id === selectedStudentId) ||
+    selectableThreads.find((x) => x.student.id === selectedStudentId)?.student ||
+    studentThreads.find((x) => x.student.id === selectedStudentId)?.student ||
     selectableThreads[0]?.student ||
+    studentThreads[0]?.student ||
     students[0];
 
   const thread = useMemo(
@@ -263,6 +280,55 @@ export function MessagesPage({
 
       {isStaff && students.length > 1 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {availableClasses.length > 1 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                aria-pressed={classFilter === 'all'}
+                onClick={() => setClassFilter('all')}
+                className="btn-pill-outline"
+                style={{
+                  minHeight: 38,
+                  padding: '0 12px',
+                  fontSize: '0.8125rem',
+                  background: classFilter === 'all' ? 'var(--primary)' : 'var(--bg-card)',
+                  color: classFilter === 'all' ? 'var(--primary-text)' : 'var(--text-main)',
+                }}
+              >
+                Semua Kelas ({students.length})
+              </button>
+              {availableClasses.map((cg) => {
+                const classThreads = allStudentThreads.filter((x) => x.student.classGroup === cg);
+                const awaitingInClass = classThreads.filter((x) => x.awaitingReply).length;
+                const active = classFilter === cg;
+                return (
+                  <button
+                    key={cg}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setClassFilter(cg);
+                      const firstInClass = classThreads[0]?.student;
+                      if (firstInClass && onSelectStudent) {
+                        onSelectStudent(firstInClass.id);
+                      }
+                    }}
+                    className="btn-pill-outline"
+                    style={{
+                      minHeight: 38,
+                      padding: '0 12px',
+                      fontSize: '0.8125rem',
+                      background: active ? 'var(--primary)' : 'var(--bg-card)',
+                      color: active ? 'var(--primary-text)' : 'var(--text-main)',
+                    }}
+                  >
+                    {cg} ({classThreads.length}){awaitingInClass > 0 ? ` · ${awaitingInClass} ●` : ''}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
@@ -277,7 +343,7 @@ export function MessagesPage({
                 color: !onlyWithMessages ? 'var(--primary-text)' : 'var(--text-main)',
               }}
             >
-              Semua Anak ({students.length})
+              Semua Anak ({studentThreads.length})
             </button>
             <button
               type="button"

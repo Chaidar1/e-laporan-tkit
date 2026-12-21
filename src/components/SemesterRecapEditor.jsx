@@ -14,7 +14,8 @@ import { useUDL } from '../context/UDLContext';
 import { useSpeechDictation } from '../hooks/useSpeechDictation';
 import { SEMESTER_DOC_PHOTO_OPTS, compressImageFile } from '../utils/imageCompression';
 
-const MAX_SEMESTER_PHOTOS = 4;
+const MAX_TEACHER_SEMESTER_PHOTOS = 7;
+const MAX_PARENT_SEMESTER_PHOTOS = 4;
 
 export function SemesterRecapEditor({
   student,
@@ -28,6 +29,7 @@ export function SemesterRecapEditor({
   const { settings, speak } = useUDL();
   const info = useMemo(() => getSemesterInfo(semesterKey), [semesterKey]);
   const otherSource = source === 'teacher' ? 'parent' : 'teacher';
+  const maxPhotos = source === 'teacher' ? MAX_TEACHER_SEMESTER_PHOTOS : MAX_PARENT_SEMESTER_PHOTOS;
 
   const suggestions = useMemo(
     () => computeSemesterDailySuggestions(studentDailyReports, semesterKey, source),
@@ -52,7 +54,7 @@ export function SemesterRecapEditor({
   );
   const [photos, setPhotos] = useState(() => {
     const list = source === 'teacher' ? semesterEntry?.teacherPhotos : semesterEntry?.parentPhotos;
-    return Array.isArray(list) ? list.slice(0, MAX_SEMESTER_PHOTOS) : [];
+    return Array.isArray(list) ? list.slice(0, maxPhotos) : [];
   });
   const [compressingPhoto, setCompressingPhoto] = useState(false);
   const [photoStatus, setPhotoStatus] = useState('');
@@ -100,7 +102,7 @@ export function SemesterRecapEditor({
       source === 'teacher' ? semesterEntry?.teacherNote || '' : semesterEntry?.parentNote || ''
     );
     const list = source === 'teacher' ? semesterEntry?.teacherPhotos : semesterEntry?.parentPhotos;
-    setPhotos(Array.isArray(list) ? list.slice(0, MAX_SEMESTER_PHOTOS) : []);
+    setPhotos(Array.isArray(list) ? list.slice(0, maxPhotos) : []);
     setPhotoStatus('');
     setPhotoError('');
     setShowDailyPhotoPicker(false);
@@ -117,9 +119,9 @@ export function SemesterRecapEditor({
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (files.length === 0) return;
-    const remaining = MAX_SEMESTER_PHOTOS - photos.length;
+    const remaining = maxPhotos - photos.length;
     if (remaining <= 0) {
-      setPhotoError(`Maksimal ${MAX_SEMESTER_PHOTOS} foto dokumentasi per semester.`);
+      setPhotoError(`Maksimal ${maxPhotos} foto dokumentasi per semester.`);
       return;
     }
 
@@ -137,10 +139,10 @@ export function SemesterRecapEditor({
           caption: '',
         });
       }
-      setPhotos((prev) => [...prev, ...added].slice(0, MAX_SEMESTER_PHOTOS));
+      setPhotos((prev) => [...prev, ...added].slice(0, maxPhotos));
       setPhotoStatus(
         `${added.length} foto ditambahkan & dioptimalkan otomatis.` +
-          (files.length > remaining ? ` (Maksimal ${MAX_SEMESTER_PHOTOS} foto.)` : '')
+          (files.length > remaining ? ` (Maksimal ${maxPhotos} foto.)` : '')
       );
     } catch (err) {
       setPhotoError(err?.message || 'Gagal memproses foto. Coba pilih foto lain.');
@@ -150,8 +152,8 @@ export function SemesterRecapEditor({
   };
 
   const handlePickDailyPhoto = async (item) => {
-    if (photos.length >= MAX_SEMESTER_PHOTOS) {
-      setPhotoError(`Maksimal ${MAX_SEMESTER_PHOTOS} foto dokumentasi per semester.`);
+    if (photos.length >= maxPhotos) {
+      setPhotoError(`Maksimal ${maxPhotos} foto dokumentasi per semester.`);
       return;
     }
     setPhotoError('');
@@ -166,7 +168,7 @@ export function SemesterRecapEditor({
         finalDataUrl = compressed.dataUrl;
       }
       setPhotos((prev) => {
-        if (prev.length >= MAX_SEMESTER_PHOTOS) return prev;
+        if (prev.length >= maxPhotos) return prev;
         return [
           ...prev,
           {
@@ -593,7 +595,7 @@ export function SemesterRecapEditor({
         )}
       </div>
 
-      {/* Galeri Foto Dokumentasi Semester (Opsional, Maks 4 Foto) */}
+      {/* Galeri Foto Dokumentasi Semester (Opsional: Guru maks 7 foto, Wali maks 4 foto) */}
       <div className="card-surface" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <div>
@@ -601,7 +603,7 @@ export function SemesterRecapEditor({
               Foto Dokumentasi {source === 'teacher' ? 'Sekolah' : 'Rumah'} (Opsional)
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              Maksimal {MAX_SEMESTER_PHOTOS} foto momen terbaik · otomatis tampil di Halaman 2 Lampiran PDF
+              Maksimal {maxPhotos} foto{source === 'teacher' ? ' (bisa 1 foto per kebiasaan)' : ' momen terbaik'} · muat rapi di Halaman 2 Lampiran PDF
             </div>
           </div>
           <span
@@ -614,7 +616,7 @@ export function SemesterRecapEditor({
               fontWeight: 800,
             }}
           >
-            {photos.length}/{MAX_SEMESTER_PHOTOS} foto
+            {photos.length}/{maxPhotos} foto
           </span>
         </div>
 
@@ -625,29 +627,29 @@ export function SemesterRecapEditor({
               flex: 1,
               minHeight: 44,
               borderRadius: 12,
-              opacity: compressingPhoto || photos.length >= MAX_SEMESTER_PHOTOS ? 0.55 : 1,
-              pointerEvents: compressingPhoto || photos.length >= MAX_SEMESTER_PHOTOS ? 'none' : 'auto',
+              opacity: compressingPhoto || photos.length >= maxPhotos ? 0.55 : 1,
+              pointerEvents: compressingPhoto || photos.length >= maxPhotos ? 'none' : 'auto',
             }}
           >
             <AppIcon name="camera" size={18} />
             <span>
               {compressingPhoto
                 ? 'Mengoptimalkan foto...'
-                : photos.length >= MAX_SEMESTER_PHOTOS
-                ? 'Batas 4 foto tercapai'
+                : photos.length >= maxPhotos
+                ? `Batas ${maxPhotos} foto tercapai`
                 : 'Tambah Foto Dokumentasi'}
             </span>
             <input
               type="file"
               accept="image/*"
               multiple
-              disabled={compressingPhoto || photos.length >= MAX_SEMESTER_PHOTOS}
+              disabled={compressingPhoto || photos.length >= maxPhotos}
               onChange={handleUploadPhotos}
               style={{ display: 'none' }}
             />
           </label>
 
-          {dailyPhotoPool.length > 0 && photos.length < MAX_SEMESTER_PHOTOS && (
+          {dailyPhotoPool.length > 0 && photos.length < maxPhotos && (
             <button
               type="button"
               onClick={() => setShowDailyPhotoPicker((v) => !v)}
@@ -706,7 +708,7 @@ export function SemesterRecapEditor({
                 <button
                   key={item.key}
                   type="button"
-                  disabled={compressingPhoto || photos.length >= MAX_SEMESTER_PHOTOS}
+                  disabled={compressingPhoto || photos.length >= maxPhotos}
                   onClick={() => handlePickDailyPhoto(item)}
                   style={{
                     padding: 6,

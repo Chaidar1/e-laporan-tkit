@@ -77,7 +77,8 @@ const MAX_NOTE_LENGTH = 2000;
 const MAX_TEACHER_NOTE_LENGTH = 4000;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_PHOTO_CHARS = 6_000_000;
-const MAX_SEMESTER_PHOTOS_PER_SOURCE = 4;
+const MAX_TEACHER_SEMESTER_PHOTOS = 7;
+const MAX_PARENT_SEMESTER_PHOTOS = 4;
 const MAX_SEMESTER_PHOTO_CHARS = 450_000;
 const MAX_SEMESTER_PHOTO_CAPTION = 140;
 const MAX_AUDIO_CHARS = 3_500_000;
@@ -633,7 +634,7 @@ function buildDriveArchivePaths(semesterKey, classGroup, studentName, publishedD
   return { semesterFolder, classFolder, fileName, folderPath: `${semesterFolder}/${classFolder}` };
 }
 
-function parseStoredSemesterPhotos(raw) {
+function parseStoredSemesterPhotos(raw, maxCount = MAX_TEACHER_SEMESTER_PHOTOS) {
   let arr = raw;
   if (typeof raw === 'string') {
     try {
@@ -645,7 +646,7 @@ function parseStoredSemesterPhotos(raw) {
   if (!Array.isArray(arr)) return [];
   return arr
     .filter((item) => item && typeof item === 'object' && typeof item.dataUrl === 'string' && item.dataUrl)
-    .slice(0, MAX_SEMESTER_PHOTOS_PER_SOURCE)
+    .slice(0, maxCount)
     .map((item, idx) => ({
       id: typeof item.id === 'string' && item.id ? item.id : `sp-${idx + 1}`,
       dataUrl: item.dataUrl,
@@ -653,12 +654,12 @@ function parseStoredSemesterPhotos(raw) {
     }));
 }
 
-function validateSemesterPhotosInput(raw, label) {
+function validateSemesterPhotosInput(raw, label, maxCount = MAX_TEACHER_SEMESTER_PHOTOS) {
   if (!Array.isArray(raw)) {
     throw new HttpError(400, `${label} harus berupa daftar foto.`);
   }
-  if (raw.length > MAX_SEMESTER_PHOTOS_PER_SOURCE) {
-    throw new HttpError(400, `${label} maksimal ${MAX_SEMESTER_PHOTOS_PER_SOURCE} foto.`);
+  if (raw.length > maxCount) {
+    throw new HttpError(400, `${label} maksimal ${maxCount} foto.`);
   }
   const out = [];
   for (let i = 0; i < raw.length; i += 1) {
@@ -727,8 +728,8 @@ async function buildSemesterReports(studentIds) {
         teacherNote: row.teacher_note || '',
         teacherNoteBy: row.teacher_note_by || '',
         parentNote: row.parent_note || '',
-        teacherPhotos: parseStoredSemesterPhotos(row.teacher_photos),
-        parentPhotos: parseStoredSemesterPhotos(row.parent_photos),
+        teacherPhotos: parseStoredSemesterPhotos(row.teacher_photos, MAX_TEACHER_SEMESTER_PHOTOS),
+        parentPhotos: parseStoredSemesterPhotos(row.parent_photos, MAX_PARENT_SEMESTER_PHOTOS),
         driveArchive: toDriveArchive(row),
         updatedAt:
           row.sem_updated_at instanceof Date
@@ -803,8 +804,8 @@ async function getSemesterEntry(client, studentId, semesterKey) {
     teacherNote: rows[0].teacher_note || '',
     teacherNoteBy: rows[0].teacher_note_by || '',
     parentNote: rows[0].parent_note || '',
-    teacherPhotos: parseStoredSemesterPhotos(rows[0].teacher_photos),
-    parentPhotos: parseStoredSemesterPhotos(rows[0].parent_photos),
+    teacherPhotos: parseStoredSemesterPhotos(rows[0].teacher_photos, MAX_TEACHER_SEMESTER_PHOTOS),
+    parentPhotos: parseStoredSemesterPhotos(rows[0].parent_photos, MAX_PARENT_SEMESTER_PHOTOS),
     driveArchive: toDriveArchive(rows[0]),
     updatedAt:
       rows[0].sem_updated_at instanceof Date
@@ -877,12 +878,20 @@ function validateSemesterReportPayload(payload) {
 
   const hasTeacherPhotos = payload.teacherPhotos !== undefined && payload.teacherPhotos !== null;
   const teacherPhotos = hasTeacherPhotos
-    ? validateSemesterPhotosInput(payload.teacherPhotos, 'Foto dokumentasi sekolah')
+    ? validateSemesterPhotosInput(
+        payload.teacherPhotos,
+        'Foto dokumentasi sekolah',
+        MAX_TEACHER_SEMESTER_PHOTOS
+      )
     : undefined;
 
   const hasParentPhotos = payload.parentPhotos !== undefined && payload.parentPhotos !== null;
   const parentPhotos = hasParentPhotos
-    ? validateSemesterPhotosInput(payload.parentPhotos, 'Foto dokumentasi rumah')
+    ? validateSemesterPhotosInput(
+        payload.parentPhotos,
+        'Foto dokumentasi rumah',
+        MAX_PARENT_SEMESTER_PHOTOS
+      )
     : undefined;
 
   if (habits.length === 0 && !hasTeacherNote && !hasParentNote && !hasTeacherPhotos && !hasParentPhotos) {

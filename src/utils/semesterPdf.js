@@ -374,86 +374,114 @@ export async function generateSemesterPdf({
   }
 
   // Halaman 2+ Lampiran Dokumentasi Kegiatan Semester (muncul otomatis HANYA bila ada foto)
-  const docPhotos = [
-    ...(Array.isArray(semesterEntry?.teacherPhotos) ? semesterEntry.teacherPhotos : []).map((p) => ({
+  const teacherDocPhotos = (Array.isArray(semesterEntry?.teacherPhotos)
+    ? semesterEntry.teacherPhotos
+    : []
+  )
+    .filter((p) => p?.dataUrl)
+    .map((p) => ({
       ...p,
       sourceLabel: 'Dokumentasi Sekolah',
       sourceKey: 'teacher',
-    })),
-    ...(!teacherOnly && Array.isArray(semesterEntry?.parentPhotos) ? semesterEntry.parentPhotos : []).map(
-      (p) => ({
-        ...p,
-        sourceLabel: 'Dokumentasi Rumah',
-        sourceKey: 'parent',
-      })
-    ),
-  ].filter((p) => p?.dataUrl);
+    }));
 
-  if (docPhotos.length > 0) {
-    const drawAttachmentHeader = (pageIdx) => {
-      doc.addPage();
-      let ay = 15;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11.5);
-      doc.setTextColor(11, 79, 74);
-      doc.text(
-        `LAMPIRAN DOKUMENTASI KEGIATAN — SEMESTER ${semWord.toUpperCase()} TA ${info.academicYear}${pageIdx > 0 ? ` (LANJUTAN)` : ''}`,
-        margin,
-        ay
-      );
-      ay += 5;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
-      doc.setTextColor(55, 65, 81);
-      doc.text(
-        `${schoolName}  |  Nama Anak: ${student?.name || '-'} (${student?.classGroup || '-'})`,
-        margin,
-        ay
-      );
-      ay += 3.5;
-      doc.setDrawColor(15, 118, 110);
-      doc.setLineWidth(0.6);
-      doc.line(margin, ay, pageWidth - margin, ay);
-      return ay + 6;
-    };
+  const parentDocPhotos = (
+    !teacherOnly && Array.isArray(semesterEntry?.parentPhotos) ? semesterEntry.parentPhotos : []
+  )
+    .filter((p) => p?.dataUrl)
+    .map((p) => ({
+      ...p,
+      sourceLabel: 'Dokumentasi Rumah',
+      sourceKey: 'parent',
+    }));
 
-    const colGap = 6;
-    const rowGap = 7;
-    const cardW = (contentWidth - colGap) / 2;
-    const imgPad = 2.5;
-    const imgBoxW = cardW - imgPad * 2;
-    const imgBoxH = 56;
-    const cardH = 74;
-    const perPage = 6; // 3 baris x 2 kolom per halaman A4
-
-    let gridStartY = drawAttachmentHeader(0);
-
-    for (let i = 0; i < docPhotos.length; i += 1) {
-      const idxOnPage = i % perPage;
-      if (i > 0 && idxOnPage === 0) {
-        gridStartY = drawAttachmentHeader(Math.floor(i / perPage));
+  // Susun halaman lampiran:
+  // - Total <= 8 foto: muat utuh dalam 1 halaman (Halaman 2) dengan grid adaptif (hingga 4x2 = 8 foto)
+  // - Total > 8 foto (mis. 7 Sekolah + 4 Rumah): pisahkan rapi per sumber (Halaman 2 Sekolah, Halaman 3 Rumah)
+  const photoPages = [];
+  if (teacherDocPhotos.length + parentDocPhotos.length > 0) {
+    if (teacherDocPhotos.length + parentDocPhotos.length <= 8) {
+      photoPages.push({
+        title: `LAMPIRAN DOKUMENTASI KEGIATAN — SEMESTER ${semWord.toUpperCase()} TA ${info.academicYear}`,
+        photos: [...teacherDocPhotos, ...parentDocPhotos],
+      });
+    } else {
+      if (teacherDocPhotos.length > 0) {
+        photoPages.push({
+          title: `LAMPIRAN DOKUMENTASI SEKOLAH — SEMESTER ${semWord.toUpperCase()} TA ${info.academicYear}`,
+          photos: teacherDocPhotos,
+        });
       }
-      const col = idxOnPage % 2;
-      const row = Math.floor(idxOnPage / 2);
-      const cardX = margin + col * (cardW + colGap);
-      const cardY = gridStartY + row * (cardH + rowGap);
+      if (parentDocPhotos.length > 0) {
+        photoPages.push({
+          title: `LAMPIRAN DOKUMENTASI RUMAH — SEMESTER ${semWord.toUpperCase()} TA ${info.academicYear}`,
+          photos: parentDocPhotos,
+        });
+      }
+    }
+  }
+
+  for (const pageSpec of photoPages) {
+    const pagePhotos = pageSpec.photos;
+    const count = pagePhotos.length;
+
+    // Grid adaptif per halaman (maks 8 foto = 4 baris x 2 kolom di 1 halaman A4)
+    const layout =
+      count <= 4
+        ? { colGap: 6, rowGap: 8, imgPad: 2.5, imgBoxH: 68, cardH: 88, badgeFs: 8.2, capFs: 8.2, capStep: 4.0 }
+        : count <= 6
+        ? { colGap: 6, rowGap: 6, imgPad: 2.2, imgBoxH: 57, cardH: 76, badgeFs: 8.0, capFs: 8.0, capStep: 3.8 }
+        : { colGap: 5, rowGap: 4.5, imgPad: 2.0, imgBoxH: 44, cardH: 60, badgeFs: 7.6, capFs: 7.5, capStep: 3.4 };
+
+    doc.addPage();
+    let ay = 14.5;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11.2);
+    doc.setTextColor(11, 79, 74);
+    doc.text(pageSpec.title, margin, ay);
+    ay += 4.8;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(55, 65, 81);
+    doc.text(
+      `${schoolName}  |  Nama Anak: ${student?.name || '-'} (${student?.classGroup || '-'})`,
+      margin,
+      ay
+    );
+    ay += 3.2;
+    doc.setDrawColor(15, 118, 110);
+    doc.setLineWidth(0.6);
+    doc.line(margin, ay, pageWidth - margin, ay);
+    const gridStartY = ay + 5;
+
+    const cardW = (contentWidth - layout.colGap) / 2;
+    const imgBoxW = cardW - layout.imgPad * 2;
+
+    for (let i = 0; i < count; i += 1) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const isLoneLastCard = count % 2 === 1 && i === count - 1;
+      const cardX = isLoneLastCard
+        ? margin + (contentWidth - cardW) / 2
+        : margin + col * (cardW + layout.colGap);
+      const cardY = gridStartY + row * (layout.cardH + layout.rowGap);
 
       // Bingkai kartu foto
       doc.setDrawColor(209, 213, 219);
       doc.setLineWidth(0.3);
-      doc.roundedRect(cardX, cardY, cardW, cardH, 2.2, 2.2);
+      doc.roundedRect(cardX, cardY, cardW, layout.cardH, 2.2, 2.2);
 
       // Latar area gambar
       doc.setFillColor(248, 250, 252);
-      doc.rect(cardX + imgPad, cardY + imgPad, imgBoxW, imgBoxH, 'F');
+      doc.rect(cardX + layout.imgPad, cardY + layout.imgPad, imgBoxW, layout.imgBoxH, 'F');
 
-      const prepared = await preparePdfImage(docPhotos[i].dataUrl);
+      const prepared = await preparePdfImage(pagePhotos[i].dataUrl);
       if (prepared) {
-        const ratio = Math.min(imgBoxW / prepared.width, imgBoxH / prepared.height);
+        const ratio = Math.min(imgBoxW / prepared.width, layout.imgBoxH / prepared.height);
         const drawW = prepared.width * ratio;
         const drawH = prepared.height * ratio;
-        const drawX = cardX + imgPad + (imgBoxW - drawW) / 2;
-        const drawY = cardY + imgPad + (imgBoxH - drawH) / 2;
+        const drawX = cardX + layout.imgPad + (imgBoxW - drawW) / 2;
+        const drawY = cardY + layout.imgPad + (layout.imgBoxH - drawH) / 2;
         try {
           doc.addImage(prepared.dataUrl, prepared.format, drawX, drawY, drawW, drawH);
         } catch {
@@ -462,20 +490,20 @@ export async function generateSemesterPdf({
       }
 
       // Badge sumber & keterangan foto
-      const isParentPhoto = docPhotos[i].sourceKey === 'parent';
-      const captionY = cardY + imgPad + imgBoxH + 4.8;
+      const isParentPhoto = pagePhotos[i].sourceKey === 'parent';
+      const captionY = cardY + layout.imgPad + layout.imgBoxH + 4.2;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
+      doc.setFontSize(layout.badgeFs);
       doc.setTextColor(isParentPhoto ? 154 : 11, isParentPhoto ? 52 : 79, isParentPhoto ? 18 : 74);
-      doc.text(docPhotos[i].sourceLabel, cardX + imgPad, captionY);
+      doc.text(pagePhotos[i].sourceLabel, cardX + layout.imgPad, captionY);
 
-      const captionText = (docPhotos[i].caption || '').trim();
+      const captionText = (pagePhotos[i].caption || '').trim();
       if (captionText) {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8.2);
+        doc.setFontSize(layout.capFs);
         doc.setTextColor(31, 41, 55);
         const lines = doc.splitTextToSize(captionText, imgBoxW).slice(0, 2);
-        doc.text(lines, cardX + imgPad, captionY + 4.2);
+        doc.text(lines, cardX + layout.imgPad, captionY + layout.capStep);
       }
     }
   }

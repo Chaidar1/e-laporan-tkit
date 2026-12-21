@@ -371,85 +371,131 @@ export function ReportPrintDocument({
         />
 
         {(() => {
-          const docPhotos = [
-            ...(Array.isArray(semesterEntry?.teacherPhotos) ? semesterEntry.teacherPhotos : []).map(
-              (p) => ({ ...p, sourceLabel: 'Dokumentasi Sekolah', isParent: false })
-            ),
-            ...(!teacherOnly && Array.isArray(semesterEntry?.parentPhotos)
+          const teacherPhotos = (Array.isArray(semesterEntry?.teacherPhotos)
+            ? semesterEntry.teacherPhotos
+            : []
+          )
+            .filter((p) => p?.dataUrl)
+            .map((p) => ({ ...p, sourceLabel: 'Dokumentasi Sekolah', isParent: false }));
+          const parentPhotos = (
+            !teacherOnly && Array.isArray(semesterEntry?.parentPhotos)
               ? semesterEntry.parentPhotos
               : []
-            ).map((p) => ({ ...p, sourceLabel: 'Dokumentasi Rumah', isParent: true })),
-          ].filter((p) => p?.dataUrl);
+          )
+            .filter((p) => p?.dataUrl)
+            .map((p) => ({ ...p, sourceLabel: 'Dokumentasi Rumah', isParent: true }));
 
-          if (docPhotos.length === 0) return null;
+          const total = teacherPhotos.length + parentPhotos.length;
+          if (total === 0) return null;
 
-          return (
-            <div style={{ pageBreakBefore: 'always', breakBefore: 'page', paddingTop: 4 }}>
-              <div
-                style={{
-                  borderBottom: '2px solid #0F766E',
-                  paddingBottom: 6,
-                  marginBottom: 14,
-                }}
-              >
-                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0B4F4A', textTransform: 'uppercase' }}>
-                  LAMPIRAN DOKUMENTASI KEGIATAN — {info.label.toUpperCase()} · TA {info.academicYear}
-                </div>
-                <div style={{ fontSize: 11.5, color: '#374151', marginTop: 2 }}>
-                  {schoolName} · Nama Anak: <strong>{student?.name || '-'}</strong> ({student?.classGroup || '-'})
-                </div>
-              </div>
+          const sections =
+            total <= 8
+              ? [
+                  {
+                    key: 'all',
+                    title: `LAMPIRAN DOKUMENTASI KEGIATAN — ${info.label.toUpperCase()} · TA ${info.academicYear}`,
+                    photos: [...teacherPhotos, ...parentPhotos],
+                  },
+                ]
+              : [
+                  ...(teacherPhotos.length > 0
+                    ? [
+                        {
+                          key: 'teacher',
+                          title: `LAMPIRAN DOKUMENTASI SEKOLAH — ${info.label.toUpperCase()} · TA ${info.academicYear}`,
+                          photos: teacherPhotos,
+                        },
+                      ]
+                    : []),
+                  ...(parentPhotos.length > 0
+                    ? [
+                        {
+                          key: 'parent',
+                          title: `LAMPIRAN DOKUMENTASI RUMAH — ${info.label.toUpperCase()} · TA ${info.academicYear}`,
+                          photos: parentPhotos,
+                        },
+                      ]
+                    : []),
+                ];
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 14,
-                }}
-              >
-                {docPhotos.map((p, idx) => (
-                  <div
-                    key={p.id || idx}
-                    style={{
-                      border: '1px solid #9CA3AF',
-                      borderRadius: 8,
-                      padding: 8,
-                      breakInside: 'avoid',
-                      pageBreakInside: 'avoid',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '100%',
-                        height: 190,
-                        background: '#F8FAFC',
-                        borderRadius: 6,
-                        overflow: 'hidden',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <img
-                        src={p.dataUrl}
-                        alt={p.caption || `${p.sourceLabel} ${idx + 1}`}
-                        style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }}
-                      />
-                    </div>
-                    <div style={{ fontSize: 11, fontWeight: 800, color: p.isParent ? '#9A3412' : '#0B4F4A' }}>
-                      {p.sourceLabel}
-                    </div>
-                    {p.caption && (
-                      <div style={{ fontSize: 11, color: '#1F2937', lineHeight: 1.35 }}>{p.caption}</div>
-                    )}
+          return sections.map((sec) => {
+            const count = sec.photos.length;
+            const imgH = count <= 4 ? 215 : count <= 6 ? 175 : 142;
+            const gapPx = count <= 6 ? 12 : 9;
+            return (
+              <div key={sec.key} style={{ pageBreakBefore: 'always', breakBefore: 'page', paddingTop: 2 }}>
+                <div
+                  style={{
+                    borderBottom: '2px solid #0F766E',
+                    paddingBottom: 5,
+                    marginBottom: 11,
+                  }}
+                >
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#0B4F4A', textTransform: 'uppercase' }}>
+                    {sec.title}
                   </div>
-                ))}
+                  <div style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>
+                    {schoolName} · Nama Anak: <strong>{student?.name || '-'}</strong> ({student?.classGroup || '-'})
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: gapPx,
+                  }}
+                >
+                  {sec.photos.map((p, idx) => {
+                    const isLoneLast = count % 2 === 1 && idx === count - 1;
+                    return (
+                      <div
+                        key={p.id || idx}
+                        style={{
+                          gridColumn: isLoneLast ? '1 / -1' : undefined,
+                          width: isLoneLast ? '50%' : undefined,
+                          margin: isLoneLast ? '0 auto' : undefined,
+                          border: '1px solid #9CA3AF',
+                          borderRadius: 8,
+                          padding: count > 6 ? 6 : 8,
+                          breakInside: 'avoid',
+                          pageBreakInside: 'avoid',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 4,
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: '100%',
+                            height: imgH,
+                            background: '#F8FAFC',
+                            borderRadius: 6,
+                            overflow: 'hidden',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <img
+                            src={p.dataUrl}
+                            alt={p.caption || `${p.sourceLabel} ${idx + 1}`}
+                            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }}
+                          />
+                        </div>
+                        <div style={{ fontSize: 10.5, fontWeight: 800, color: p.isParent ? '#9A3412' : '#0B4F4A' }}>
+                          {p.sourceLabel}
+                        </div>
+                        {p.caption && (
+                          <div style={{ fontSize: 10.5, color: '#1F2937', lineHeight: 1.3 }}>{p.caption}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          );
+            );
+          });
         })()}
       </div>
     );
